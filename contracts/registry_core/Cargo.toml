@@ -1,0 +1,16 @@
+[package]
+name = "registry-core"
+version = "0.2.0"
+edition = "2021"
+description = "The rules of the NearDesk hardware registry, with no dependency on the NEAR runtime"
+
+[dependencies]
+borsh = { version = "1.5.0", features = ["derive"] }
+schemars = "0.8"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+bs58 = "0.5"
+
+[dev-dependencies]
+ed25519-dalek = "2"
+sha2 = "0.10"

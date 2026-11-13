@@ -38,6 +38,9 @@ Push-Location $contract
 try {
   & "$($env:CARGO_HOME)\bin\cargo.exe" --version
   & "$($env:CARGO_HOME)\bin\rustup.exe" target add wasm32-unknown-unknown
+  # `--cfg near` is what cargo-near sets. It makes near-sdk call the chain's host functions (real panic
+  # messages, native SHA-256 and Ed25519) instead of its pure-Rust fallbacks, which are not for on-chain use.
+  $env:RUSTFLAGS = "--cfg near"
   & "$($env:CARGO_HOME)\bin\cargo.exe" build --target wasm32-unknown-unknown --release
   if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
 
