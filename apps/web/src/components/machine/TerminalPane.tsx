@@ -1,8 +1,10 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Terminal, CornerDownLeft, Shield, Check, RefreshCw } from "lucide-react";
 import { authedFetch } from "../../lib/api";
+import { APPROVAL_RESULT_EVENT, approvalOutcome } from "../../lib/approvalResult";
+import { ApprovalRequest } from "../../lib/types";
 
 export const TerminalPane: React.FC = () => {
   const [cmd, setCmd] = useState<string>("");
@@ -14,6 +16,26 @@ export const TerminalPane: React.FC = () => {
     "Hardware approval gates: ARMED.",
     "Type any command to execute on edge station (e.g. uname -a, tegrastats, ls -la).",
   ]);
+
+  // Approval ids of the commands typed here, so their output lands in this terminal.
+  const pending = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    const onResult = (event: Event) => {
+      const resolved = (event as CustomEvent<ApprovalRequest>).detail;
+      if (!resolved || !pending.current.has(resolved.id)) return;
+      pending.current.delete(resolved.id);
+      const o = approvalOutcome(resolved);
+      setLogs((prev) => [
+        ...prev,
+        ...(o.rejected
+          ? ["[REJECTED] The operator rejected the command. It was not run."]
+          : [...(o.output ? o.output.split("\n") : ["(no output)"]), o.blocked ? "[BLOCKED] refused by policy" : `[exit ${o.exitCode ?? "?"}]`]),
+      ]);
+    };
+    window.addEventListener(APPROVAL_RESULT_EVENT, onResult);
+    return () => window.removeEventListener(APPROVAL_RESULT_EVENT, onResult);
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -31,15 +53,17 @@ export const TerminalPane: React.FC = () => {
         body: JSON.stringify({ command: currentCmd }),
       });
       if (res.ok) {
+        const queued = await res.json().catch(() => ({}));
+        if (queued?.approval_id) pending.current.add(queued.approval_id);
         setLogs((prev) => [
           ...prev,
           `[GUARDRAIL] Command placed in NearDesk Approval Queue. Requires operator confirmation.`,
         ]);
       } else {
-        setLogs((prev) => [...prev, `[ERROR] Failed to send command to edge board.`]);
+        setLogs((prev) => [...prev, `[ERROR] The board did not accept the command (HTTP ${res.status}).`]);
       }
     } catch {
-      setLogs((prev) => [...prev, `[SIMULATION] Executed command in local sandbox.`]);
+      setLogs((prev) => [...prev, `[ERROR] Could not reach the board through the cloud. Nothing was run.`]);
     }
     setExecuting(false);
   };

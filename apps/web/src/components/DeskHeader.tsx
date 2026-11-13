@@ -141,6 +141,8 @@ export const DeskHeader: React.FC<DeskHeaderProps> = ({
               ? "P2P DIRECT"
               : p2pState === "connecting"
               ? "CONNECTING P2P..."
+              : p2pState === "failed"
+              ? "P2P UNAVAILABLE - RETRY"
               : "START P2P"}
           </span>
         </button>

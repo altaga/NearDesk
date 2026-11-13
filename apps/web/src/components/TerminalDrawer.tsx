@@ -1,8 +1,10 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Terminal, ChevronUp, ChevronDown, CornerDownLeft } from "lucide-react";
 import { authedFetch } from "../lib/api";
+import { APPROVAL_RESULT_EVENT, approvalOutcome } from "../lib/approvalResult";
+import { ApprovalRequest } from "../lib/types";
 
 interface TerminalDrawerProps {
   onCommandSubmitted?: () => void;
@@ -17,6 +19,25 @@ export const TerminalDrawer: React.FC<TerminalDrawerProps> = ({ onCommandSubmitt
     "NEAR Protocol MPC signer client v1.signer ready.",
     "Hardware approval gates: ARMED.",
   ]);
+
+  const pending = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    const onResult = (event: Event) => {
+      const resolved = (event as CustomEvent<ApprovalRequest>).detail;
+      if (!resolved || !pending.current.has(resolved.id)) return;
+      pending.current.delete(resolved.id);
+      const o = approvalOutcome(resolved);
+      setLogs((prev) => [
+        ...prev,
+        ...(o.rejected
+          ? ["[REJECTED] The operator rejected the command. It was not run."]
+          : [...(o.output ? o.output.split("\n") : ["(no output)"]), o.blocked ? "[BLOCKED] refused by policy" : `[exit ${o.exitCode ?? "?"}]`]),
+      ]);
+    };
+    window.addEventListener(APPROVAL_RESULT_EVENT, onResult);
+    return () => window.removeEventListener(APPROVAL_RESULT_EVENT, onResult);
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -33,19 +54,18 @@ export const TerminalDrawer: React.FC<TerminalDrawerProps> = ({ onCommandSubmitt
         body: JSON.stringify({ command: currentCmd }),
       });
       if (res.ok) {
+        const queued = await res.json().catch(() => ({}));
+        if (queued?.approval_id) pending.current.add(queued.approval_id);
         setLogs((prev) => [
           ...prev,
-          `[GUARDRAIL] Command queued for operator approval (ID: pending). Requires physical authorization.`,
+          `[GUARDRAIL] Command queued for operator approval. Requires physical authorization.`,
         ]);
         onCommandSubmitted?.();
       } else {
-        setLogs((prev) => [...prev, `[ERROR] Failed to dispatch command to edge node.`]);
+        setLogs((prev) => [...prev, `[ERROR] The board did not accept the command (HTTP ${res.status}).`]);
       }
     } catch {
-      setLogs((prev) => [
-        ...prev,
-        `[SANDBOX] Direct execution simulated. NearDesk API on :8000 connected.`,
-      ]);
+      setLogs((prev) => [...prev, `[ERROR] Could not reach the board through the cloud. Nothing was run.`]);
     }
   };
 

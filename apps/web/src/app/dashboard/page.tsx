@@ -377,7 +377,7 @@ export default function DashboardPage() {
         )}
 
         {/* Micro Telemetry Status Bar */}
-        <TelemetryBar telemetry={telemetry} />
+        <TelemetryBar telemetry={telemetry} network={walletSession?.network === "mainnet" ? "mainnet" : "testnet"} />
 
         {/* Active View Container */}
         <div className="flex-1 min-h-0 p-3.5 overflow-hidden">

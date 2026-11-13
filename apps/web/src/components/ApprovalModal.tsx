@@ -1,9 +1,10 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import { Check, X, ShieldAlert } from "lucide-react";
 import { ApprovalRequest } from "../lib/types";
 import { resolveApproval } from "../lib/api";
+import { approvalOutcome, approvalOutcomeText } from "../lib/approvalResult";
 
 interface ApprovalModalProps {
   isOpen: boolean;
@@ -18,10 +19,13 @@ export const ApprovalModal: React.FC<ApprovalModalProps> = ({
   requests,
   onRefresh,
 }) => {
+  const [results, setResults] = useState<ApprovalRequest[]>([]);
+
   if (!isOpen) return null;
 
   const handleResolve = async (id: string, approved: boolean) => {
-    await resolveApproval(id, approved);
+    const resolved = await resolveApproval(id, approved);
+    if (resolved) setResults((prev) => [resolved, ...prev].slice(0, 5));
     onRefresh();
   };
 
@@ -109,6 +113,26 @@ export const ApprovalModal: React.FC<ApprovalModalProps> = ({
             ))
           )}
         </div>
+
+        {results.length > 0 && (
+          <div className="flex flex-col gap-2 border-t border-[#1A1D24] pt-3" aria-label="Recent results">
+            <span className="text-[10px] uppercase tracking-wider text-[#6B7280]">Result</span>
+            {results.map((r) => {
+              const o = approvalOutcome(r);
+              return (
+                <div key={r.id} className="bg-[#090A0D] border border-[#1A1D24] rounded p-2.5 font-mono text-[11px]">
+                  <div className="text-[#B4BAC7] break-all">{o.command || r.title}</div>
+                  <div className={o.rejected || o.blocked || (o.exitCode ?? 0) !== 0 ? "text-amber-400" : "text-[#00EC97]"}>
+                    {o.rejected ? "Rejected, not run" : o.blocked ? "Blocked by policy" : `Exit ${o.exitCode ?? "?"}`}
+                  </div>
+                  {approvalOutcomeText(r) && !o.rejected && (
+                    <pre className="mt-1 whitespace-pre-wrap text-[#7E8492] max-h-40 overflow-y-auto">{o.output || "(no output)"}</pre>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
     </div>
   );

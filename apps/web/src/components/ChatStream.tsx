@@ -4,6 +4,8 @@ import React, { useState, useRef, useEffect } from "react";
 import { CornerDownLeft, ChevronDown, ChevronRight, Terminal, Sparkles } from "lucide-react";
 import { ChatMessage } from "../lib/types";
 import { sendChatMessage, ChatTier } from "../lib/api";
+import { APPROVAL_RESULT_EVENT, approvalOutcomeText } from "../lib/approvalResult";
+import { ApprovalRequest } from "../lib/types";
 
 const TIERS: Array<{ id: ChatTier; label: string; hint: string }> = [
   { id: "light", label: "Light", hint: "Qwen3.8-27B: fast, cheap, tools" },
@@ -51,6 +53,26 @@ export const ChatStream: React.FC<ChatStreamProps> = ({
   useEffect(() => {
     scrollToBottom();
   }, [messages, loading]);
+
+  // When the operator approves (or rejects) something in the approval queue, say what happened.
+  useEffect(() => {
+    const onResult = (event: Event) => {
+      const resolved = (event as CustomEvent<ApprovalRequest>).detail;
+      if (!resolved) return;
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `res-${resolved.id}`,
+          role: "assistant",
+          content: approvalOutcomeText(resolved),
+          tier: "board",
+          timestamp: Date.now(),
+        },
+      ]);
+    };
+    window.addEventListener(APPROVAL_RESULT_EVENT, onResult);
+    return () => window.removeEventListener(APPROVAL_RESULT_EVENT, onResult);
+  }, []);
 
   const toggleTool = (idxKey: string) => {
     setExpandedTools((prev) => ({ ...prev, [idxKey]: !prev[idxKey] }));

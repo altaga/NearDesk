@@ -5,9 +5,11 @@ import { TelemetryData } from "../lib/types";
 
 interface TelemetryBarProps {
   telemetry: TelemetryData | null;
+  /** The NEAR network of the operator session: the RPC shown must be the one in use. */
+  network?: "testnet" | "mainnet";
 }
 
-export const TelemetryBar: React.FC<TelemetryBarProps> = ({ telemetry }) => {
+export const TelemetryBar: React.FC<TelemetryBarProps> = ({ telemetry, network = "testnet" }) => {
   // No telemetry means the board did not report, not that it is idle: a "0%"
   // would read as a measurement that was never taken.
   const known = telemetry !== null;
@@ -47,7 +49,7 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({ telemetry }) => {
       </div>
 
       <div className="hidden sm:flex items-center gap-2 text-[#565C6B]">
-        <span>RPC rpc.mainnet.near.org</span>
+        <span>RPC {network === "mainnet" ? "rpc.mainnet.near.org" : "rpc.testnet.near.org"}</span>
         <span className="w-1 h-1 rounded-full bg-[#00EC97]/80" />
       </div>
     </div>

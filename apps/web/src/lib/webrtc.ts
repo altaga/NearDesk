@@ -34,7 +34,26 @@ class WebRTCP2PClient {
     return () => this.listeners.delete(cb);
   }
 
+  // A direct link needs both ends to reach each other (same network, or a TURN relay).
+  // If it cannot be established, say so instead of spinning forever: everything keeps working
+  // through the cloud relay either way.
+  private connectTimer: ReturnType<typeof setTimeout> | null = null;
+
   private setState(newState: P2PConnectionState) {
+    if (this.connectTimer) {
+      clearTimeout(this.connectTimer);
+      this.connectTimer = null;
+    }
+    if (newState === "connecting") {
+      this.connectTimer = setTimeout(() => {
+        if (this.state !== "connecting") return;
+        console.warn("[WebRTC P2P] Direct link not established within 20s: staying on the cloud relay.");
+        this.pc?.close();
+        this.pc = null;
+        this.dc = null;
+        this.setState("failed");
+      }, 20000);
+    }
     this.state = newState;
     this.stateListeners.forEach((cb) => cb(newState));
     if (typeof window !== "undefined") {

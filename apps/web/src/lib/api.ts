@@ -28,7 +28,8 @@ import {
   VaultSecret,
   BrainItem,
 } from "./types";
-import { applyRefreshedSession } from "./wallet";
+import { applyRefreshedSession, getStoredWalletSession } from "./wallet";
+import { APPROVAL_RESULT_EVENT } from "./approvalResult";
 
 const API_BASE = typeof window !== "undefined" ? "/v1" : (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/v1");
 
@@ -240,16 +241,25 @@ export async function fetchApprovals(): Promise<ApprovalRequest[]> {
   }
 }
 
-export async function resolveApproval(requestId: string, approved: boolean): Promise<boolean> {
+/**
+ * Resolve an approval. Returns the resolved request (with what the board did, in
+ * payload.execution_result) so it can be shown, and announces it to the rest of the desk.
+ */
+export async function resolveApproval(requestId: string, approved: boolean): Promise<ApprovalRequest | null> {
   try {
     const res = await authedFetch(`${API_BASE}/approvals/${requestId}/resolve`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ approved, resolved_by: "operator" }),
     });
-    return res.ok;
+    if (!res.ok) return null;
+    const resolved = (await res.json()) as ApprovalRequest;
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent(APPROVAL_RESULT_EVENT, { detail: resolved }));
+    }
+    return resolved;
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -484,7 +494,18 @@ export async function pairBoardToCloud(
     if (!before) {
       return { ok: false, error: "Could not reach the board on this network. Setup needs to be done next to the board." };
     }
-    if (before.linked && before.state === "online") return { ok: true, status: before };
+    if (before.linked) {
+      // Already paired. That is only a success if it is paired to THIS account:
+      // a board that belongs to someone else must not look like a finished setup.
+      const me = (getStoredWalletSession()?.account_id || "").toLowerCase();
+      if (before.owner_account && me && before.owner_account.toLowerCase() !== me) {
+        return {
+          ok: false,
+          error: `This board is already paired to ${before.owner_account}. Unlink it from that account (or reset it at the board) before pairing it to yours.`,
+        };
+      }
+      if (before.state === "online") return { ok: true, status: before };
+    }
 
     if (!before.linked) {
       onProgress("Asking the board for a pairing code...");
