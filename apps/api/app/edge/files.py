@@ -83,3 +83,74 @@ def write_file(relative_path: str, content: str) -> Dict[str, Any]:
         return {"ok": True, "path": relative_path, "size": len(content.encode("utf-8"))}
     except Exception as e:
         return {"ok": False, "error": str(e)}
+
+
+MAX_UPLOAD_BYTES = 8 * 1024 * 1024
+
+
+def _inside(target: Path) -> bool:
+    return target != DESK_ROOT and DESK_ROOT in target.parents
+
+
+def make_dir(relative_path: str) -> Dict[str, Any]:
+    target = resolve_path(relative_path)
+    if not _inside(target):
+        return {"ok": False, "error": "That is not a folder path inside the workspace."}
+    try:
+        target.mkdir(parents=True, exist_ok=True)
+        return {"ok": True, "path": relative_path}
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
+
+
+def delete_path(relative_path: str) -> Dict[str, Any]:
+    """Delete a file or a folder (recursively) inside the workspace. Never the workspace itself."""
+    import shutil
+
+    target = resolve_path(relative_path)
+    if not _inside(target):
+        return {"ok": False, "error": "Refusing: that is not a path inside the workspace."}
+    if not target.exists():
+        return {"ok": False, "error": "Not found."}
+    try:
+        if target.is_dir() and not target.is_symlink():
+            shutil.rmtree(target)
+        else:
+            target.unlink()
+        return {"ok": True, "path": relative_path}
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
+
+
+def rename_path(relative_path: str, new_name: str) -> Dict[str, Any]:
+    """Rename within the same folder (a plain name, no slashes)."""
+    target = resolve_path(relative_path)
+    if not _inside(target) or not target.exists():
+        return {"ok": False, "error": "Not found inside the workspace."}
+    if not new_name or "/" in new_name or "\\" in new_name or new_name in (".", ".."):
+        return {"ok": False, "error": "Use a plain name (no folders)."}
+    dest = target.with_name(new_name)
+    if dest.exists():
+        return {"ok": False, "error": "A file with that name already exists."}
+    try:
+        target.rename(dest)
+        return {"ok": True, "path": str(dest.relative_to(DESK_ROOT)).replace("\\", "/")}
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
+
+
+def upload_file(relative_path: str, data: bytes) -> Dict[str, Any]:
+    """Write raw bytes (an uploaded file). Refuses to replace an existing file."""
+    target = resolve_path(relative_path)
+    if not _inside(target):
+        return {"ok": False, "error": "That is not a file path inside the workspace."}
+    if len(data) > MAX_UPLOAD_BYTES:
+        return {"ok": False, "error": f"File too large (limit {MAX_UPLOAD_BYTES // (1024 * 1024)} MB)."}
+    if target.exists():
+        return {"ok": False, "error": "A file with that name already exists; rename or delete it first."}
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+        return {"ok": True, "path": relative_path, "size": len(data)}
+    except Exception as e:
+        return {"ok": False, "error": str(e)}

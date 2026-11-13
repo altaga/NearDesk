@@ -103,6 +103,17 @@ j = wait_status(ex["job_id"], ("completed", "failed"), 60)
 state = api(BOARD, "GET", "/v1/edge/files/read?path=rec_state.txt", tok)[1].get("content", "").strip()
 R.check("deploy", "a recipe whose verification fails is rolled back and reported failed", j and j["status"] == "failed" and state == "v1" and "rolled back" in A("GET", f"/v1/jobs/{ex['job_id']}/logs")[1].get("logs", ""), f"{j and j['status']} state={state}")
 
+# workspace file operations are confined to the workspace
+import base64
+b64 = base64.b64encode(b"hello upload").decode()
+R.check("files-ops", "mkdir + upload", A("POST", "/v1/edge/files/mkdir", {"path": "ops/dir1"})[0] == 200 and A("POST", "/v1/edge/files/upload", {"path": "ops/dir1/u.txt", "content_base64": b64})[0] == 200)
+R.check("files-ops", "the uploaded bytes are on disk", A("GET", "/v1/edge/files/read?path=ops/dir1/u.txt")[1].get("content") == "hello upload")
+R.check("files-ops", "upload never replaces an existing file", A("POST", "/v1/edge/files/upload", {"path": "ops/dir1/u.txt", "content_base64": b64})[0] == 422)
+R.check("files-ops", "rename within a folder", A("POST", "/v1/edge/files/rename", {"path": "ops/dir1/u.txt", "new_name": "v.txt"})[0] == 200 and A("GET", "/v1/edge/files/read?path=ops/dir1/v.txt")[0] == 200)
+R.check("files-ops", "rename cannot move a file out with a path", A("POST", "/v1/edge/files/rename", {"path": "ops/dir1/v.txt", "new_name": "../../x"})[0] == 422)
+R.check("files-ops", "delete refuses the workspace root and paths outside it", A("POST", "/v1/edge/files/delete", {"path": "."})[0] == 422 and A("POST", "/v1/edge/files/delete", {"path": "../../etc/hostname"})[0] == 422)
+R.check("files-ops", "delete removes a folder recursively", A("POST", "/v1/edge/files/delete", {"path": "ops"})[0] == 200 and A("GET", "/v1/edge/files/read?path=ops/dir1/v.txt")[0] == 404)
+
 # research: a background agent chat that searches, reads and writes a brief
 s, r = A("POST", "/v1/jobs/research", {"topic": "How do NVIDIA Jetson Orin Nano power modes differ?"})
 R.check("research", "research starts as its own background chat", r.get("ok") and r.get("session_id"), str(r)[:70])

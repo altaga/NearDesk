@@ -1,8 +1,8 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { Folder, FileText, FilePlus, Save, CornerLeftUp, RefreshCw, FileCode, HardDrive } from "lucide-react";
-import { fetchFiles, fetchFileContent, saveFileContent } from "../../lib/api";
+import { Folder, FolderPlus, Upload, Pencil, Trash2, FileText, FilePlus, Save, CornerLeftUp, RefreshCw, FileCode, HardDrive } from "lucide-react";
+import { fetchFiles, fetchFileContent, saveFileContent, makeFolder, deleteFilePath, renameFilePath, uploadFile } from "../../lib/api";
 import { FileListing, FileContent } from "../../lib/types";
 
 export const FilesView: React.FC = () => {
@@ -30,6 +30,50 @@ export const FilesView: React.FC = () => {
     } else {
       setStatus("The board did not save the file.");
     }
+  };
+
+  const fail = (r: { ok: boolean; error?: string }, done: string) => setStatus(r.ok ? done : `Failed: ${r.error}`);
+
+  const newFolder = async () => {
+    const name = window.prompt("New folder name");
+    if (!name?.trim()) return;
+    const r = await makeFolder(joinPath(currentPath, name.trim()));
+    fail(r, `Created folder ${name.trim()}.`);
+    if (r.ok) await loadDirectory(currentPath);
+  };
+
+  const renameEntry = async (entryName: string) => {
+    const next = window.prompt(`Rename ${entryName} to`, entryName);
+    if (!next?.trim() || next === entryName) return;
+    const r = await renameFilePath(joinPath(currentPath, entryName), next.trim());
+    fail(r, `Renamed to ${next.trim()}.`);
+    if (r.ok) {
+      if (selectedFile?.name === entryName) setSelectedFile(null);
+      await loadDirectory(currentPath);
+    }
+  };
+
+  const deleteEntry = async (entry: { name: string; type: string }) => {
+    if (!window.confirm(`Delete ${entry.type === "dir" ? "folder" : "file"} "${entry.name}" from the board? This cannot be undone.`)) return;
+    const r = await deleteFilePath(joinPath(currentPath, entry.name));
+    fail(r, `Deleted ${entry.name}.`);
+    if (r.ok) {
+      if (selectedFile?.name === entry.name) setSelectedFile(null);
+      await loadDirectory(currentPath);
+    }
+  };
+
+  const onUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = "";
+    let ok = 0;
+    for (const f of files) {
+      const r = await uploadFile(joinPath(currentPath, f.name), f);
+      if (r.ok) ok++;
+      else setStatus(`Failed to upload ${f.name}: ${r.error}`);
+    }
+    if (ok) setStatus(`Uploaded ${ok} file${ok > 1 ? "s" : ""}.`);
+    await loadDirectory(currentPath);
   };
 
   const createFile = async (e: React.FormEvent) => {
@@ -139,6 +183,13 @@ export const FilesView: React.FC = () => {
             aria-label="New file name"
             className="flex-1 bg-[#090A0D] border border-[#1E222A] rounded px-2 py-1 text-[11px] font-mono text-[#EDEDEF] focus:outline-none focus:border-[#00EC97]"
           />
+          <button type="button" onClick={newFolder} title="New folder" aria-label="New folder" className="p-1.5 text-[#7E8492] hover:text-[#00EC97] bg-[#14171E] rounded border border-[#1E222A]">
+            <FolderPlus className="w-3.5 h-3.5" />
+          </button>
+          <label title="Upload files" aria-label="Upload files" className="p-1.5 text-[#7E8492] hover:text-[#00EC97] bg-[#14171E] rounded border border-[#1E222A] cursor-pointer">
+            <Upload className="w-3.5 h-3.5" />
+            <input type="file" multiple className="hidden" onChange={onUpload} data-testid="upload-input" />
+          </label>
           <button type="submit" title="Create file in this folder" className="p-1.5 text-[#7E8492] hover:text-[#00EC97] bg-[#14171E] rounded border border-[#1E222A]">
             <FilePlus className="w-3.5 h-3.5" />
           </button>
@@ -167,8 +218,10 @@ export const FilesView: React.FC = () => {
                   )}
                   <span className="truncate">{entry.name}</span>
                 </div>
-                <span className="text-[10px] text-[#555C6E] shrink-0">
-                  {entry.type === "dir" ? "dir" : formatSize(entry.size)}
+                <span className="flex items-center gap-1.5 shrink-0">
+                  <span className="text-[10px] text-[#555C6E]">{entry.type === "dir" ? "dir" : formatSize(entry.size)}</span>
+                  <button title={`Rename ${entry.name}`} aria-label={`Rename ${entry.name}`} onClick={(ev) => { ev.stopPropagation(); renameEntry(entry.name); }} className="text-[#555C6E] hover:text-[#EDEDEF]"><Pencil className="w-3 h-3" /></button>
+                  <button title={`Delete ${entry.name}`} aria-label={`Delete ${entry.name}`} onClick={(ev) => { ev.stopPropagation(); deleteEntry(entry); }} className="text-[#555C6E] hover:text-red-400"><Trash2 className="w-3 h-3" /></button>
                 </span>
               </div>
             ))

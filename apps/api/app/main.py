@@ -28,7 +28,7 @@ from app.near_intents.swap import near_intents, IntentsError
 from app.guardrails.approval import approval_manager
 from app.chat.engine import chat_engine
 from app.chat import sessions as chat_sessions, turns as chat_turns
-from app.edge.files import list_files as fs_list, read_file as fs_read, write_file as fs_write
+from app.edge.files import list_files as fs_list, read_file as fs_read, write_file as fs_write, make_dir as fs_mkdir, delete_path as fs_delete, rename_path as fs_rename, upload_file as fs_upload
 from app.browser.runtime import browser_runtime
 from app.jobs.manager import jobs_manager
 from app.memory.manager import memory_manager
@@ -260,6 +260,52 @@ async def read_file_endpoint(path: str = Query(...), session: Dict[str, Any] = D
 async def write_file_endpoint(req: WriteFileRequest, session: Dict[str, Any] = Depends(require_session)):
     """Write content to workspace file."""
     return fs_write(req.path, req.content)
+
+
+class PathRequest(BaseModel):
+    path: str
+
+class RenameRequest(BaseModel):
+    path: str
+    new_name: str
+
+class UploadRequest(BaseModel):
+    path: str
+    content_base64: str
+
+@app.post("/v1/edge/files/mkdir")
+async def files_mkdir(req: PathRequest, session: Dict[str, Any] = Depends(require_session)):
+    res = fs_mkdir(req.path)
+    if not res.get("ok"):
+        raise HTTPException(status_code=422, detail=res.get("error"))
+    return res
+
+@app.post("/v1/edge/files/delete")
+async def files_delete(req: PathRequest, session: Dict[str, Any] = Depends(require_session)):
+    """Operator-only (the agent has no delete tool)."""
+    res = fs_delete(req.path)
+    if not res.get("ok"):
+        raise HTTPException(status_code=422, detail=res.get("error"))
+    return res
+
+@app.post("/v1/edge/files/rename")
+async def files_rename(req: RenameRequest, session: Dict[str, Any] = Depends(require_session)):
+    res = fs_rename(req.path, req.new_name)
+    if not res.get("ok"):
+        raise HTTPException(status_code=422, detail=res.get("error"))
+    return res
+
+@app.post("/v1/edge/files/upload")
+async def files_upload(req: UploadRequest, session: Dict[str, Any] = Depends(require_session)):
+    import base64, binascii
+    try:
+        raw = base64.b64decode(req.content_base64, validate=True)
+    except (binascii.Error, ValueError):
+        raise HTTPException(status_code=422, detail="content_base64 is not valid base64")
+    res = fs_upload(req.path, raw)
+    if not res.get("ok"):
+        raise HTTPException(status_code=422, detail=res.get("error"))
+    return res
 
 # -------------------------------------------------------------
 # Machine: Headless Browser Automation Routes

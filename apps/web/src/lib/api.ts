@@ -877,6 +877,104 @@ export async function cancelJob(jobId: string): Promise<boolean> {
   }
 }
 
+/** What the board answered for a thing that must wait for the operator's approval. */
+export interface Proposal {
+  ok: boolean;
+  approval_id?: string;
+  error?: string;
+}
+
+async function proposal(res: Response): Promise<Proposal> {
+  const body = await res.json().catch(() => ({}));
+  if (res.ok && body.approval_id) return { ok: true, approval_id: body.approval_id };
+  return { ok: false, error: typeof body.detail === "string" ? body.detail : body.error || `HTTP ${res.status}` };
+}
+
+const postJson = (path: string, body: unknown) =>
+  authedFetch(`${API_BASE}${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+
+export async function startJob(name: string, command: string, kind: "service" | "task", port?: number): Promise<Proposal> {
+  try {
+    return await proposal(await postJson("/jobs/enqueue", { name, command, kind, port: port || null }));
+  } catch (e: any) {
+    return { ok: false, error: e?.message || "unreachable" };
+  }
+}
+export async function fetchJobLogs(jobId: string): Promise<string> {
+  try {
+    const res = await authedFetch(`${API_BASE}/jobs/${jobId}/logs?tail=6000`, { cache: "no-store" });
+    return res.ok ? (await res.json()).logs || "" : "";
+  } catch {
+    return "";
+  }
+}
+export async function runChecks(repeat: number): Promise<Proposal> {
+  try {
+    return await proposal(await postJson("/jobs/checks", { repeat }));
+  } catch (e: any) {
+    return { ok: false, error: e?.message || "unreachable" };
+  }
+}
+export async function fetchChecksPlan(): Promise<Array<{ label: string; command: string }>> {
+  try {
+    const res = await authedFetch(`${API_BASE}/jobs/checks/plan`, { cache: "no-store" });
+    return res.ok ? (await res.json()).checks || [] : [];
+  } catch {
+    return [];
+  }
+}
+export interface Recipe {
+  name: string;
+  steps?: string[];
+  verify?: string;
+  rollback?: string[];
+}
+export async function fetchRecipes(): Promise<Recipe[]> {
+  try {
+    const res = await authedFetch(`${API_BASE}/jobs/recipes`, { cache: "no-store" });
+    return res.ok ? (await res.json()).recipes || [] : [];
+  } catch {
+    return [];
+  }
+}
+export async function runRecipe(name: string): Promise<Proposal> {
+  try {
+    return await proposal(await postJson(`/jobs/recipes/${encodeURIComponent(name)}/run`, {}));
+  } catch (e: any) {
+    return { ok: false, error: e?.message || "unreachable" };
+  }
+}
+export async function startResearch(topic: string): Promise<{ ok: boolean; session_id?: string; error?: string }> {
+  try {
+    const res = await postJson("/jobs/research", { topic, tier: "smart" });
+    const body = await res.json().catch(() => ({}));
+    return res.ok ? { ok: true, session_id: body.session_id } : { ok: false, error: typeof body.detail === "string" ? body.detail : `HTTP ${res.status}` };
+  } catch (e: any) {
+    return { ok: false, error: e?.message || "unreachable" };
+  }
+}
+
+// ---- workspace file operations (operator only) ----
+async function fileOp(path: string, body: unknown): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const res = await postJson(path, body);
+    if (res.ok) return { ok: true };
+    const b = await res.json().catch(() => ({}));
+    return { ok: false, error: typeof b.detail === "string" ? b.detail : `HTTP ${res.status}` };
+  } catch (e: any) {
+    return { ok: false, error: e?.message || "unreachable" };
+  }
+}
+export const makeFolder = (path: string) => fileOp("/edge/files/mkdir", { path });
+export const deleteFilePath = (path: string) => fileOp("/edge/files/delete", { path });
+export const renameFilePath = (path: string, newName: string) => fileOp("/edge/files/rename", { path, new_name: newName });
+export async function uploadFile(path: string, file: File): Promise<{ ok: boolean; error?: string }> {
+  const buf = new Uint8Array(await file.arrayBuffer());
+  let bin = "";
+  for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, Array.from(buf.subarray(i, i + 0x8000)));
+  return fileOp("/edge/files/upload", { path, content_base64: btoa(bin) });
+}
+
 // -------------------------------------------------------------
 // Memory
 // -------------------------------------------------------------

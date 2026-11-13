@@ -413,6 +413,12 @@ export interface JobItem {
   created_at: number;
   started_at: number;
   details: string;
+  command?: string;
+  pid?: number | null;
+  port?: number | null;
+  exit_code?: number | null;
+  ended_at?: number | null;
+  note?: string;
 }
 
 export interface MemoryDoc {

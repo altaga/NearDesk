@@ -66,7 +66,8 @@ with sync_playwright() as p:
     page.get_by_role("radio", name=re.compile("smart", re.I)).click()
     reply = chat_send(page, "Reply with the single word: pong")
     R.check("chat-ui", "Smart tier answers and the reply is labelled SMART", "SMART" in reply.upper() and "pong" in reply.lower(), reply[:80])
-    R.check("ai-budget", "the header AI meter moved (real spend in the cloud ledger)", bool(re.search(r"AI: \$0\.0[1-9]", text(page))) or "AI: $0.0" in text(page), re.search(r"AI: \$[\d.]+ / \$\d+", text(page)).group(0))
+    spent = float((re.search(r"AI: \$([\d.]+) / \$\d+", text(page)) or [0, "0"])[1])
+    R.check("ai-budget", "the header AI meter moved (real spend in the cloud ledger)", spent > 0, f"AI spent ${spent}")
 
     # ---------------------------------------------------------------- the agent proposes a command: it must wait for me
     page.get_by_role("radio", name=re.compile("light", re.I)).click()
@@ -117,6 +118,28 @@ with sync_playwright() as p:
     page.wait_for_timeout(2500)
     on_board = api(BOARD, "GET", f"/v1/edge/files/read?path={fname}", sess["token"])[1].get("content", "")
     R.check("files-ui", "create + edit + save a file from the desk; it is on the board's disk", "saved from the desk" in on_board, on_board[:40])
+    # upload a file from the desk
+    up = f"up-{secrets.token_hex(3)}.txt"
+    page.get_by_test_id("upload-input").set_input_files(files=[{"name": up, "mimeType": "text/plain", "buffer": b"uploaded from the desk"}])
+    page.wait_for_timeout(3000)
+    on_board = api(BOARD, "GET", f"/v1/edge/files/read?path={up}", sess["token"])[1].get("content", "")
+    R.check("files-ui", "upload a file from the desk; it is on the board", on_board == "uploaded from the desk", on_board[:30])
+    # Jobs: real, approved, with its output
+    page.get_by_role("button", name="Jobs").first.click(); page.wait_for_timeout(2500)
+    R.check("jobs-ui", "no invented daemons are shown", "Tegrastats" not in text(page) and "Solver Watcher" not in text(page))
+    jname = f"ui-job-{secrets.token_hex(2)}"
+    page.get_by_label("Job name").fill(jname)
+    page.get_by_label("Job command").fill("echo hello-from-job; sleep 1")
+    page.get_by_role("button", name="Ask to run").click(); page.wait_for_timeout(2000)
+    R.check("jobs-ui", "starting a job asks for approval first", "waiting for your approval" in text(page) and not any(jname in r for r in page.get_by_test_id("job-row").all_inner_texts()))
+    page.get_by_role("button", name=re.compile(r"\d+ Action", re.I)).first.click(); page.wait_for_timeout(1000)
+    page.get_by_role("button", name=re.compile(r"Authorize", re.I)).first.click(); page.wait_for_timeout(3000)
+    close_modal(page)
+    page.wait_for_timeout(4500)
+    R.check("jobs-ui", "after approval the job is listed and finished with exit 0", jname in text(page) and "completed" in text(page).lower())
+    page.get_by_role("button", name="Output").first.click(); page.wait_for_timeout(3500)
+    R.check("jobs-ui", "its real output is shown", "hello-from-job" in page.get_by_test_id("job-log").first.inner_text())
+    page.get_by_role("button", name="Files").first.click(); page.wait_for_timeout(800)
     page.get_by_role("button", name="Terminal").first.click()
     page.wait_for_timeout(1200)
     shot(page, "ui_terminal")
