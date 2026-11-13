@@ -1,0 +1,26 @@
+from harness import *
+import flow_onboarding
+acct = new_account("e2e"); R = Results()
+with sync_playwright() as p:
+    browser, ctx, page, sess = flow_onboarding.run(p, R, acct)
+    s, fleet = api(BOARD, "GET", "/v1/fleet/registry", sess["token"])
+    stub_chain_registry(page, acct, fleet["boards"][0])
+    reqs = []
+    page.on("response", lambda r: reqs.append((r.request.method, r.url.replace(WEB, ""), r.status)) if "/v1/chat" in r.url else None)
+    goto(page, f"{WEB}/dashboard"); page.wait_for_timeout(3000)
+    page.locator('aside button[title="Chat"]').first.click(); page.wait_for_timeout(1500)
+    page.get_by_role("radio", name=re.compile("smart", re.I)).click()
+    box = page.get_by_placeholder(re.compile("Instruct Nova"))
+    box.fill("Reply with the single word: pong"); box.press("Enter")
+    page.wait_for_timeout(15000)
+    msgs = page.locator("div.max-w-3xl").all_inner_texts()
+    print("SMART MSGS:", [re.sub(r"\s+"," ",m)[:160] for m in msgs][-2:])
+    page.get_by_role("radio", name=re.compile("light", re.I)).click()
+    box.fill("Run `uname -a` on the board and tell me what OS it is"); box.press("Enter")
+    page.wait_for_timeout(25000)
+    msgs = page.locator("div.max-w-3xl").all_inner_texts()
+    print("SHELL MSGS:", [re.sub(r"\s+"," ",m)[:260] for m in msgs][-2:])
+    print("CHAT REQS:", reqs)
+    print("HEADER:", text(page)[:140])
+    shot(page, "debug_chat")
+    browser.close()
