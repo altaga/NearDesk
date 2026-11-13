@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { rpcCall } from "../../../../../lib/rpc";
 import {
   AUTH_RECIPIENT,
   buildChallengeMessage,
@@ -15,8 +16,6 @@ import {
 
 export const dynamic = "force-dynamic";
 
-const RPC_TESTNET = "https://rpc.testnet.near.org";
-const RPC_MAINNET = "https://rpc.mainnet.near.org";
 
 /**
  * Is this public key actually an access key of the account on chain?
@@ -34,38 +33,21 @@ async function keyIsAuthorizedOnChain(
   publicKey: string,
   network: string
 ): Promise<{ authorized: boolean; chainAnswered: boolean }> {
-  const rpcUrl = network === "mainnet" ? RPC_MAINNET : RPC_TESTNET;
   const cleanKey = publicKey.startsWith("ed25519:") ? publicKey : `ed25519:${publicKey}`;
 
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
-      const res = await fetch(rpcUrl, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          jsonrpc: "2.0",
-          id: "neardesk-key-verify",
-          method: "query",
-          params: {
-            request_type: "view_access_key_list",
-            finality: "final",
-            account_id: accountId,
-          },
-        }),
-        cache: "no-store",
-        signal: AbortSignal.timeout(8000),
+      // Every known RPC provider is tried: one being throttled or retired must not lock anyone out.
+      const data = await rpcCall(network === "mainnet" ? "mainnet" : "testnet", {
+        jsonrpc: "2.0",
+        id: "neardesk-key-verify",
+        method: "query",
+        params: { request_type: "view_access_key_list", finality: "final", account_id: accountId },
       });
-
-      if (res.status === 429) {
-        await new Promise((r) => setTimeout(r, 1200 * (attempt + 1)));
-        continue;
-      }
-      if (!res.ok) {
+      if (!data) {
         await new Promise((r) => setTimeout(r, 800 * (attempt + 1)));
         continue;
       }
-
-      const data = await res.json();
       if (data?.error) {
         // The account does not exist / has no keys: the chain answered.
         return { authorized: false, chainAnswered: true };

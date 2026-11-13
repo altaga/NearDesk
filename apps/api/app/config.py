@@ -37,7 +37,7 @@ class Settings(BaseSettings):
 
     # NEAR Blockchain Configuration
     NEAR_NETWORK: Literal["testnet", "mainnet"] = Field(default="testnet")
-    NEAR_RPC_URL: str = Field(default="https://rpc.testnet.near.org")
+    NEAR_RPC_URL: str = Field(default="https://rpc.testnet.fastnear.com")
     NEAR_ACCOUNT_ID: str = Field(default="")
     NEAR_PRIVATE_KEY: str = Field(default="")
     

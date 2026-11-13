@@ -129,7 +129,7 @@ class BoardPairingManager:
         public key, and that key's ownership is verifiable on NEAR.
         """
         try:
-            from app.near_chain.onchain import near_onchain, b58encode
+            from app.board.keys import board_key
         except Exception as exc:  # pragma: no cover - key material unavailable
             logger.warning(f"Cannot sign hardware declaration: {exc}")
             return {"on_chain_registration": "unsigned"}
@@ -140,12 +140,15 @@ class BoardPairingManager:
             "hardware_type": entry["hardware_type"],
             "endpoint": entry["endpoint"],
             "owner": entry["owner"],
+            "board_pubkey": board_key.public_b58,
+            "board_account": board_key.account_id,
+            "board_did": board_key.did,
             "network": settings.NEAR_NETWORK,
             "issued_at": int(time.time()),
         }
         message = json.dumps(declaration, sort_keys=True, separators=(",", ":")).encode("utf-8")
-        signature = near_onchain.priv_key.sign(message)
-        pub_b58 = f"ed25519:{b58encode(near_onchain.pub_key.public_bytes_raw())}"
+        signature = board_key.sign(message)
+        pub_b58 = board_key.public_b58
         return {
             "declaration": declaration,
             "declaration_signature": base64.b64encode(signature).decode("ascii"),

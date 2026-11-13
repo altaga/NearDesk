@@ -10,15 +10,17 @@
  * truth, and a stale registry would be worse than a slow one.
  */
 
+import nacl from "tweetnacl";
 import { FleetBoard, FleetRegistry } from "../types";
+import { rpcCall } from "../rpc";
+import { base58Decode, nep413BorshPayload, sha256, utf8ToBytes } from "../nep413";
 
 /** The account that hosts the registry contract. */
 export const REGISTRY_CONTRACT_ID =
   process.env.NEARESK_REGISTRY_CONTRACT || "registry.neardesk-op-7708.testnet";
 
 /** Public RPC. Any node works: the data is on chain, not on a server. */
-export const REGISTRY_RPC_URL =
-  process.env.NEAR_RPC_URL || "https://rpc.testnet.near.org";
+export const REGISTRY_NETWORK: "testnet" | "mainnet" = process.env.NEAR_NETWORK === "mainnet" ? "mainnet" : "testnet";
 
 export interface ChainRegistration {
   board_id: string;
@@ -68,18 +70,9 @@ async function callView(
     },
   };
 
-  let data: any;
-  try {
-    const res = await fetch(REGISTRY_RPC_URL, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(payload),
-      cache: "no-store",
-    });
-    data = await res.json();
-  } catch (exc) {
-    return { ok: false, error: `The NEAR RPC could not be read: ${String(exc)}` };
-  }
+  // Any provider that answers: the public endpoints run by NEAR are being retired.
+  const data = await rpcCall(REGISTRY_NETWORK, payload);
+  if (!data) return { ok: false, error: "The NEAR RPC could not be read (every provider failed or is throttling)." };
 
   if (data?.error) {
     return { ok: false, error: `The NEAR RPC rejected the call: ${data.error.message || data.error}` };
@@ -106,6 +99,113 @@ async function callView(
   }
 }
 
+// ---------------------------------------------------------------------------------------------
+// Verification. The contract stores a registration when two signatures check out, but it does NOT
+// check that the key which signed for the owner is the owner's: anyone could register a board of
+// their own under somebody else's account. Reading the registry therefore re-verifies every entry
+// instead of trusting the list (the board does the same in app/near_agent/did_verify.py).
+// ---------------------------------------------------------------------------------------------
+
+const DECLARATION_KIND = "neardesk.hardware.declaration.v1";
+
+function hexToBytes(hex: string): Uint8Array {
+  const clean = (hex || "").trim();
+  if (clean.length % 2 !== 0 || !/^[0-9a-fA-F]*$/.test(clean)) throw new Error("bad hex");
+  const out = new Uint8Array(clean.length / 2);
+  for (let i = 0; i < out.length; i++) out[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
+  return out;
+}
+
+const bytesToHex = (b: Uint8Array): string => Array.from(b).map((x) => x.toString(16).padStart(2, "0")).join("");
+
+function rawKey(nearKey: string): Uint8Array {
+  const raw = base58Decode((nearKey || "").replace(/^ed25519:/, "").trim());
+  if (raw.length !== 32) throw new Error("not an Ed25519 key");
+  return raw;
+}
+
+/** FullAccess keys of a NEAR account, or null when the chain cannot be read. */
+async function fullAccessKeys(account: string): Promise<string[] | null> {
+  try {
+    const data = await rpcCall(REGISTRY_NETWORK, {
+      jsonrpc: "2.0",
+      id: "neardesk-registry-keys",
+      method: "query",
+      params: { request_type: "view_access_key_list", finality: "final", account_id: account },
+    });
+    if (!data) return null;
+    if (data?.error) return []; // the account does not exist: it has no keys
+    return (data?.result?.keys || [])
+      .filter((k: any) => k?.access_key?.permission === "FullAccess")
+      .map((k: any) => k.public_key);
+  } catch {
+    return null;
+  }
+}
+
+export type EntryVerdict = { ok: true } | { ok: false; reason: string; unreadable?: boolean };
+
+export async function verifyChainEntry(
+  entry: ChainRegistration,
+  owner: string,
+  listKeys: (account: string) => Promise<string[] | null> = fullAccessKeys
+): Promise<EntryVerdict> {
+  const who = owner.toLowerCase();
+  let declaration: any;
+  try {
+    declaration = JSON.parse(entry.declaration);
+  } catch {
+    return { ok: false, reason: "the declaration is not valid JSON" };
+  }
+  if (declaration.kind !== DECLARATION_KIND) return { ok: false, reason: "unknown declaration kind" };
+  if (String(declaration.owner || "").toLowerCase() !== who || String(entry.owner || "").toLowerCase() !== who) {
+    return { ok: false, reason: "it names a different owner" };
+  }
+
+  try {
+    // The board's identity, when the declaration carries one, must be self-consistent: key -> account -> DID.
+    if (declaration.board_pubkey) {
+      const hex = bytesToHex(rawKey(declaration.board_pubkey));
+      if (declaration.board_account !== hex || declaration.board_did !== `did:near:${hex}`) {
+        return { ok: false, reason: "the board identity is inconsistent" };
+      }
+      if (entry.station_pubkey !== declaration.board_pubkey) {
+        return { ok: false, reason: "it was not signed by the board's own key" };
+      }
+    }
+
+    const declarationBytes = utf8ToBytes(entry.declaration);
+    if (!nacl.sign.detached.verify(declarationBytes, hexToBytes(entry.station_signature), rawKey(entry.station_pubkey))) {
+      return { ok: false, reason: "the board's signature does not match the declaration" };
+    }
+
+    const digest = await sha256(
+      nep413BorshPayload({
+        message: entry.declaration,
+        nonce: hexToBytes(entry.operator_nonce),
+        recipient: entry.operator_recipient,
+        callbackUrl: null,
+      })
+    );
+    const operator = rawKey(entry.operator_pubkey);
+    if (!nacl.sign.detached.verify(digest, hexToBytes(entry.operator_signature), operator)) {
+      return { ok: false, reason: "the owner's wallet signature does not match the declaration" };
+    }
+
+    // The key that signed for the owner has to be the owner's.
+    if (/^[0-9a-f]{64}$/.test(who)) {
+      if (bytesToHex(operator) !== who) return { ok: false, reason: "the signing key is not the owner's (implicit account)" };
+    } else {
+      const keys = await listKeys(who);
+      if (keys === null) return { ok: false, reason: "the owner's keys could not be read", unreadable: true };
+      if (!keys.includes(entry.operator_pubkey)) return { ok: false, reason: "the signing key is not a FullAccess key of the owner" };
+    }
+  } catch (exc) {
+    return { ok: false, reason: `malformed registration: ${String(exc)}` };
+  }
+  return { ok: true };
+}
+
 function toBoard(entry: ChainRegistration): FleetBoard {
   return {
     board_id: entry.board_id,
@@ -114,8 +214,8 @@ function toBoard(entry: ChainRegistration): FleetBoard {
     connection_type: "on-chain",
     paired_at: entry.registered_at || 0,
     owner: entry.owner,
-    // The contract only stores a registration when BOTH signatures verified:
-    // the station's own key and the operator's NEP-413 signature.
+    // Verified again on read (verifyChainEntry): the board's own signature, the owner's NEP-413
+    // signature, and that the signing key is the owner's.
     on_chain_registration: "signed",
     declaration_verified: true,
     declaration_pubkey: entry.station_pubkey,
@@ -141,7 +241,20 @@ export async function readRegistry(owner: string): Promise<RegistryRead> {
   }
 
   const entries = Array.isArray(view.value) ? (view.value as ChainRegistration[]) : [];
-  const boards = entries.filter((entry) => entry && entry.active !== false).map(toBoard);
+  const boards: FleetBoard[] = [];
+  for (const entry of entries) {
+    if (!entry || entry.active === false) continue;
+    const verdict = await verifyChainEntry(entry, owner);
+    if (verdict.ok) {
+      boards.push(toBoard(entry));
+    } else if (verdict.unreadable) {
+      // The chain could not answer: the list is unknown, which is not the same as "no boards".
+      return { registry: { operator: owner, boards: [], count: 0 }, error: verdict.reason };
+    } else {
+      // Registered under this account, but not by this account: ignore it, it is not theirs.
+      console.warn(`[registry] ignoring ${entry.board_id} under ${owner}: ${verdict.reason}`);
+    }
+  }
 
   return {
     registry: {

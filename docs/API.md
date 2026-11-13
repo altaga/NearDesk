@@ -273,6 +273,10 @@ Returns real-time financial spend against the strict $10.00 ceiling:
 }
 ```
 
+### Board identity (DID) and its on-chain link to the owner
+
+`GET /v1/near/agent/did` returns the board's own DID document (`did:near:<64 hex>`, controlled by the owner's wallet). `GET /v1/near/agent/did/verify` re-checks, from the registry contract alone, that the board really belongs to that wallet: the board's own signature, the owner's NEP-413 signature, that the owner's key is theirs, and that the identity is self-consistent. `POST /v1/registry/proposal` and `/publish` are owner-only.
+
 ### Per-account AI budget
 
 > Served by the **NearDesk cloud** (`apps/cloud`, a Cloudflare Worker + D1), not by a board. Boards hold no NEAR AI key and keep no ledger; the web app reaches these endpoints at the same `/v1/budget*` paths through thin proxies. `POST /v1/chat` on a board forwards the operator's session to the cloud gateway (`POST /v1/gateway/chat`), which picks the model for the tier and charges the account.

@@ -7,6 +7,7 @@ from cryptography.hazmat.primitives.asymmetric import ed25519
 from app.config import settings
 from app.near_chain.onchain import near_onchain, b58encode, b58decode
 from app.near_chain.mpc import chain_signatures
+from app.board.keys import board_key
 
 class NearAgentDIDResolver:
     """
@@ -18,28 +19,55 @@ class NearAgentDIDResolver:
         self.rpc_url = settings.NEAR_RPC_URL
 
     def get_did_uri(self, account_id: Optional[str] = None) -> str:
-        acc = account_id or near_onchain.account_id
-        return f"did:near:{acc}"
+        """The board's DID. With an account given, that account's DID (used by the resolver)."""
+        if account_id:
+            return f"did:near:{account_id}"
+        return board_key.did
+
+    @staticmethod
+    def _owner() -> str:
+        try:
+            from app.board.pairing import pairing_manager
+            return (pairing_manager.get_status().get("near_owner") or "").strip()
+        except Exception:
+            return ""
 
     def generate_did_document(self, account_id: Optional[str] = None) -> Dict[str, Any]:
         """
-        Generate formal W3C DID Document (JSON-LD) for the NearDesk agent node.
-        Includes Ed25519 master authentication key and MPC derived cross-chain keys.
+        The board's W3C DID Document.
+
+        The DID is the board's own: did:near:<implicit account of the board's key>. It is unique per
+        board and it is controlled by the operator's wallet (did:near:<owner>), the account that
+        claimed the board and signed its registration in the hardware registry contract. Anyone can
+        check that link on chain (see did_verify.py), without trusting this board or the cloud.
         """
-        acc = account_id or near_onchain.account_id
-        did_uri = self.get_did_uri(acc)
-        pub_raw = near_onchain.pub_key.public_bytes_raw()
-        pub_b58 = f"ed25519:{b58encode(pub_raw)}"
+        from app.board import identity
+        from app.board.registry_chain import REGISTRY_CONTRACT_ID
 
-        # Derived foreign chain keys
-        eth_derived = chain_signatures.derive_address("ethereum", "1", acc)
-        sol_derived = chain_signatures.derive_address("solana", "1", acc)
-        btc_derived = chain_signatures.derive_address("bitcoin", "1", acc)
+        did_uri = self.get_did_uri()
+        owner = self._owner()
+        controller = [f"did:near:{owner}"] if owner else [did_uri]
+        station = near_onchain.account_id
 
-        key_id_master = f"{did_uri}#master-ed25519"
-        key_id_mpc_eth = f"{did_uri}#mpc-ethereum-1"
-        key_id_mpc_sol = f"{did_uri}#mpc-solana-1"
-        key_id_mpc_btc = f"{did_uri}#mpc-bitcoin-1"
+        key_id = f"{did_uri}#board-key"
+        methods = [{
+            "id": key_id,
+            "type": "Ed25519VerificationKey2020",
+            "controller": did_uri,
+            "publicKeyMultibase": board_key.multibase,
+            "publicKeyNear": board_key.public_b58,
+        }]
+        # Chain Signatures keys are derived from the station account that holds the MPC root, not
+        # from this board's key: they are listed under that account's DID, not as the board's own.
+        for chain in ("ethereum", "solana", "bitcoin"):
+            derived = chain_signatures.derive_address(chain, "1", station)
+            methods.append({
+                "id": f"{did_uri}#mpc-{chain}-1",
+                "type": "BlockchainAccountId",
+                "controller": f"did:near:{station}",
+                "blockchainAccountId": derived.get("derived_address", ""),
+                "note": f"derived by NEAR Chain Signatures from {station}",
+            })
 
         return {
             "@context": [
@@ -48,80 +76,52 @@ class NearAgentDIDResolver:
             ],
             "id": did_uri,
             "alsoKnownAs": [
-                f"near://{acc}",
-                f"https://nearblocks.io/address/{acc}"
+                f"near://{board_key.account_id}",
+                f"urn:neardesk:board:{identity.board_id()}",
             ],
-            "controller": did_uri,
-            "verificationMethod": [
-                {
-                    "id": key_id_master,
-                    "type": "Ed25519VerificationKey2020",
-                    "controller": did_uri,
-                    "publicKeyMultibase": f"z{pub_raw.hex()}",
-                    "publicKeyNear": pub_b58
-                },
-                {
-                    "id": key_id_mpc_eth,
-                    "type": "EcdsaSecp256k1RecoveryMethod2020",
-                    "controller": did_uri,
-                    "blockchainAccountId": f"eip155:1:{eth_derived.get('derived_address')}"
-                },
-                {
-                    "id": key_id_mpc_sol,
-                    "type": "Ed25519VerificationKey2020",
-                    "controller": did_uri,
-                    "blockchainAccountId": f"solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp:{sol_derived.get('derived_address')}"
-                },
-                {
-                    "id": key_id_mpc_btc,
-                    "type": "BtcConfirmationMethod2020",
-                    "controller": did_uri,
-                    "blockchainAccountId": f"bip122:000000000019d6689c085ae165831e93:{btc_derived.get('derived_address')}"
-                }
-            ],
-            "authentication": [
-                key_id_master
-            ],
-            "assertionMethod": [
-                key_id_master,
-                key_id_mpc_eth,
-                key_id_mpc_sol
-            ],
-            "capabilityInvocation": [
-                key_id_master
-            ],
+            "controller": controller,
+            "verificationMethod": methods,
+            "authentication": [key_id],
+            "assertionMethod": [key_id],
             "service": [
                 {
-                    "id": f"{did_uri}#agent-ws-relay",
-                    "type": "NearDeskEdgeRelayService",
-                    "serviceEndpoint": "ws://localhost:8000/v1/agent/ws"
+                    "id": f"{did_uri}#hardware-registry",
+                    "type": "NearDeskHardwareRegistry",
+                    "serviceEndpoint": {
+                        "network": settings.NEAR_NETWORK,
+                        "contract": REGISTRY_CONTRACT_ID,
+                        "method": "registrations_for",
+                        "args": {"owner": owner},
+                    },
                 },
                 {
                     "id": f"{did_uri}#tee-attestation",
                     "type": "ConfidentialComputeAttestationService",
                     "serviceEndpoint": f"{settings.NEARAI_BASE_URL}/attestation/report"
                 },
-                {
-                    "id": f"{did_uri}#paid-edge-tasks",
-                    "type": "NearAgentEconomyTaskEndpoint",
-                    "serviceEndpoint": "http://localhost:8000/v1/near/agent/task"
-                }
-            ]
+            ],
+            "neardesk": {
+                "boardId": identity.board_id(),
+                "hardware": identity.HARDWARE_TYPE,
+                "owner": owner or None,
+                "txRelayerAccount": station,
+            },
         }
 
     def generate_signed_verifiable_credential(self) -> Dict[str, Any]:
         """
-        Issues a cryptographically signed Verifiable Credential (W3C VC) proving
-        the node's physical hardware identity, TEE enclave attestation, and NEAR ownership.
+        A W3C Verifiable Credential issued by the board, signed with its own key: it names the board
+        (its DID), its owner, and what the station enforces.
         """
-        acc = near_onchain.account_id
-        did_uri = self.get_did_uri(acc)
+        did_uri = self.get_did_uri()
+        owner = self._owner()
         issued_at = int(time.time())
 
         credential_subject = {
             "id": did_uri,
             "agentName": "Nova — NearDesk Sovereign Edge Station",
             "hardwarePlatform": "NVIDIA Jetson Nano Developer Kit (4GB)",
+            "owner": f"did:near:{owner}" if owner else None,
             "executionEnvironment": "Intel TDX / NVIDIA Confidential Computing TEE",
             "governance": {
                 "approvalGates": "Enforced",
@@ -132,15 +132,14 @@ class NearAgentDIDResolver:
         }
 
         subject_bytes = json.dumps(credential_subject, sort_keys=True).encode("utf-8")
-        signature = near_onchain.priv_key.sign(subject_bytes)
-        sig_b64 = base64.b64encode(signature).decode("utf-8")
+        sig_b64 = base64.b64encode(board_key.sign(subject_bytes)).decode("utf-8")
 
         return {
             "@context": [
                 "https://www.w3.org/2018/credentials/v1",
                 "https://w3id.org/security/suites/ed25519-2020/v1"
             ],
-            "id": f"urn:uuid:neardesk-vc-{acc[:12]}-{issued_at}",
+            "id": f"urn:uuid:neardesk-vc-{board_key.account_id[:12]}-{issued_at}",
             "type": ["VerifiableCredential", "AutonomousEdgeAgentCredential"],
             "issuer": did_uri,
             "issuanceDate": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(issued_at)),
@@ -148,7 +147,7 @@ class NearAgentDIDResolver:
             "proof": {
                 "type": "Ed25519Signature2020",
                 "created": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(issued_at)),
-                "verificationMethod": f"{did_uri}#master-ed25519",
+                "verificationMethod": f"{did_uri}#board-key",
                 "proofPurpose": "assertionMethod",
                 "jws": sig_b64
             }

@@ -28,6 +28,7 @@ from typing import Any, Dict, Optional
 from app.config import settings
 from app.near_chain.contract_ops import call_contract, read_contract
 from app.near_chain.onchain import b58encode, near_onchain
+from app.board.keys import board_key
 
 logger = logging.getLogger("neardesk.registry")
 
@@ -69,6 +70,12 @@ def build_declaration(
         "kind": DECLARATION_KIND,
         "board_id": board_id,
         "owner": owner,
+        # The board's own identity: derived from its own key, unique per board.
+        "board_pubkey": board_key.public_b58,
+        "board_account": board_key.account_id,
+        "board_did": board_key.did,
+        # The account that SENDS the transaction (pays the gas). The contract checks it against the
+        # sender, so it cannot be chosen; it is not the board's identity.
         "station": near_onchain.account_id,
         "hardware_type": hardware_type,
         "endpoint": endpoint,
@@ -80,11 +87,16 @@ def build_declaration(
 
 
 def station_sign(message: str) -> Dict[str, str]:
-    """Sign the canonical declaration with the station's on-chain key."""
-    signature = near_onchain.priv_key.sign(message.encode("utf-8"))
+    """
+    Sign the canonical declaration with the BOARD's own key.
+
+    (The contract names this party "station"; here it is the board itself: a signature that only
+    this board's key can produce, which is what makes the registration the board's own statement.)
+    """
+    signature = board_key.sign(message.encode("utf-8"))
     return {
         "station_signature": signature.hex(),
-        "station_pubkey": f"ed25519:{b58encode(near_onchain.pub_key.public_bytes_raw())}",
+        "station_pubkey": board_key.public_b58,
     }
 
 

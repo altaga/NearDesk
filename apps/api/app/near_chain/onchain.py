@@ -56,6 +56,14 @@ def b58encode(b: bytes) -> str:
             break
     return (B58_CHARS[0] * pad) + "".join(reversed(chars))
 
+# The public endpoints run by NEAR itself are being retired (HTTP 429 / "deprecated"). Every RPC call
+# tries the configured provider first, then these, so one provider failing never takes the board down.
+_FALLBACKS = {
+    "testnet": ["https://rpc.testnet.fastnear.com", "https://test.rpc.fastnear.com", "https://rpc.testnet.near.org"],
+    "mainnet": ["https://rpc.mainnet.fastnear.com", "https://free.rpc.fastnear.com", "https://rpc.mainnet.near.org"],
+}
+
+
 async def post_rpc(
     rpc_url: str,
     payload: Dict[str, Any],
@@ -63,23 +71,35 @@ async def post_rpc(
     attempts: int = 3,
 ) -> Optional[Dict[str, Any]]:
     """
-    POST a JSON-RPC payload, retrying a few times.
+    POST a JSON-RPC payload to the first provider that really answers.
 
-    The public NEAR RPC drops connections every now and then, and a dropped
-    read must not look like "the account does not exist".
+    A throttled (429), failing or deprecated provider is skipped. A JSON-RPC error that is a real
+    answer (unknown account, a trapped contract) is returned as is: a dropped read must never look
+    like "the account does not exist", and a real "does not exist" must not be retried forever.
     """
+    network = "mainnet" if "mainnet" in rpc_url else "testnet"
+    candidates = [rpc_url] + [u for u in _FALLBACKS[network] if u != rpc_url]
     last_error: Optional[Exception] = None
     for attempt in range(attempts):
-        try:
-            async with httpx.AsyncClient(timeout=timeout) as client:
-                res = await client.post(rpc_url, json=payload)
+        for url in candidates:
+            try:
+                async with httpx.AsyncClient(timeout=timeout) as client:
+                    res = await client.post(url, json=payload)
+                if res.status_code != 200:
+                    last_error = RuntimeError(f"{url} answered HTTP {res.status_code}")
+                    continue
                 data = res.json()
-            if isinstance(data, dict):
+                if not isinstance(data, dict):
+                    continue
+                message = str((data.get("error") or {}).get("message") or (data.get("error") or {}).get("cause", {}).get("name", ""))
+                if "deprecated" in message.lower() or "retired" in message.lower():
+                    last_error = RuntimeError(f"{url} is deprecated")
+                    continue
                 return data
-        except Exception as exc:  # pragma: no cover - network failure
-            last_error = exc
+            except Exception as exc:  # pragma: no cover - network failure
+                last_error = exc
         await asyncio.sleep(0.4 * (attempt + 1))
-    logger.warning(f"RPC call failed after {attempts} attempts: {last_error}")
+    logger.warning(f"RPC call failed after {attempts} rounds over {len(candidates)} providers: {last_error}")
     return None
 
 

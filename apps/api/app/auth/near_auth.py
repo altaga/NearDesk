@@ -9,7 +9,7 @@ from typing import Dict, Any, Optional, Tuple, List
 import httpx
 from cryptography.hazmat.primitives.asymmetric import ed25519
 from cryptography.exceptions import InvalidSignature
-from app.near_chain.onchain import b58decode, b58encode
+from app.near_chain.onchain import b58decode, b58encode, post_rpc
 from app.board.pairing import pairing_manager
 from app.board import identity
 from app.config import settings
@@ -17,8 +17,8 @@ from app.auth.session import issue_session_token
 
 logger = logging.getLogger("neardesk.auth")
 
-RPC_TESTNET = "https://rpc.testnet.near.org"
-RPC_MAINNET = "https://rpc.mainnet.near.org"
+RPC_TESTNET = "https://rpc.testnet.fastnear.com"
+RPC_MAINNET = "https://rpc.mainnet.fastnear.com"
 
 # NEP-413 audience. The server decides it; the wallet must use it verbatim.
 AUTH_RECIPIENT = "neardesk-auth"
@@ -343,50 +343,32 @@ class NearAuthManager:
                         throttles by IP (HTTP 429) and a hiccup there would
                         lock the operator out of their own desk.
         """
-        last_error: Optional[Exception] = None
         cached = self._key_cache.get(account_id)
         if cached and (time.time() - cached[0]) < self.KEY_CACHE_TTL_SECONDS:
             return cached[1]
-        for attempt in range(4):
-            try:
-                async with httpx.AsyncClient(timeout=8.0) as client:
-                    res = await client.post(
-                        rpc_url,
-                        json={
-                            "jsonrpc": "2.0",
-                            "id": "neardesk-key-verify",
-                            "method": "query",
-                            "params": {
-                                "request_type": "view_access_key_list",
-                                "finality": "final",
-                                "account_id": account_id
-                            }
-                        }
-                    )
-                    if res.status_code == 429:
-                        raise RuntimeError("RPC returned HTTP 429 (rate limited)")
-                    if res.status_code != 200:
-                        raise RuntimeError(f"RPC returned HTTP {res.status_code}")
-                    data = res.json()
-                    # Only FullAccess keys may sign in: a FunctionCall key is a
-                    # limited key (typically handed to a dApp), never an operator.
-                    keys = [
-                        k.get("public_key")
-                        for k in data.get("result", {}).get("keys", [])
-                        if (k.get("access_key") or {}).get("permission") == "FullAccess"
-                    ]
-                    result = [k for k in keys if k]
-                    self._key_cache[account_id] = (time.time(), result)
-                    return result
-            except Exception as ex:
-                last_error = ex
-                logger.warning(
-                    f"[Auth] RPC attempt {attempt + 1}/4 failed for {account_id}: {ex}"
-                )
-                if attempt < 3:
-                    await asyncio.sleep(1.5 * (2 ** attempt))
-
-        logger.error(f"[Auth] RPC error checking keys for {account_id}: {last_error}")
-        return None
+        data = await post_rpc(
+            rpc_url,
+            {
+                "jsonrpc": "2.0",
+                "id": "neardesk-key-verify",
+                "method": "query",
+                "params": {"request_type": "view_access_key_list", "finality": "final", "account_id": account_id},
+            },
+            timeout=8.0,
+            attempts=2,
+        )
+        if data is None:
+            logger.error(f"[Auth] RPC error checking keys for {account_id}: no provider answered")
+            return None
+        # Only FullAccess keys may sign in: a FunctionCall key is a limited key (typically handed to
+        # a dApp), never an operator. An error here is a real answer (the account does not exist).
+        keys = [
+            k.get("public_key")
+            for k in (data.get("result") or {}).get("keys", [])
+            if (k.get("access_key") or {}).get("permission") == "FullAccess"
+        ]
+        result = [k for k in keys if k]
+        self._key_cache[account_id] = (time.time(), result)
+        return result
 
 near_auth_manager = NearAuthManager()

@@ -41,7 +41,7 @@ x-board: &board
   environment: &board-env
     BOARD_TYPE: jetson_nano
     NEAR_NETWORK: testnet
-    NEAR_RPC_URL: https://rpc.testnet.near.org
+    NEAR_RPC_URL: https://rpc.testnet.fastnear.com
     # This board infers in the cloud, on its own hardware. It has no local
     # inference target and no route to the host's services: no Ollama, no
     # local model server, nothing to execute.

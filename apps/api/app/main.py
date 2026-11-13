@@ -418,6 +418,23 @@ async def get_agent_verifiable_credential():
     """W3C-compliant Verifiable Credential signed with node's Ed25519 key."""
     return agent_did.generate_signed_verifiable_credential()
 
+
+@app.get("/v1/near/agent/did/verify")
+async def verify_did_anchor(session: Dict[str, Any] = Depends(require_session)):
+    """
+    Is this board's DID really tied to its owner's wallet? Re-checked from the chain alone: the
+    registry contract's registration, the board's own signature, the owner's NEP-413 signature and
+    that the owner's key is theirs. Nothing here is taken on the board's word.
+    """
+    from app.near_agent.did_verify import verify_board
+    from app.board.keys import board_key
+    from app.board import identity as board_identity
+
+    owner = (pairing_manager.get_status().get("near_owner") or "").strip()
+    result = await verify_board(owner, board_identity.board_id(), board_key.public_b58)
+    result["did"] = board_key.did
+    return result
+
 @app.post("/v1/near/agent/did/resolve")
 async def resolve_did(req: ResolveDIDRequest, session: Dict[str, Any] = Depends(require_session)):
     """Resolve any did:near:<account> on-chain using NEAR RPC access keys."""
@@ -556,6 +573,16 @@ async def claim_board(req: ClaimBoardRequest, session: Dict[str, Any] = Depends(
         near_account=near_acc
     )
 
+def _require_board_owner(operator: str) -> None:
+    """
+    Registering a board in the contract replaces its previous owner, so only the board's owner may
+    do it. (An unowned board can still be registered by whoever claims it first, as in setup.)
+    """
+    owner = (pairing_manager.get_status().get("near_owner") or "").strip().lower()
+    if owner and owner != (operator or "").strip().lower():
+        raise HTTPException(status_code=403, detail="Only this board's owner can register it on chain.")
+
+
 @app.post("/v1/registry/proposal")
 async def registry_proposal(
     req: RegistryProposalRequest, session: Dict[str, Any] = Depends(require_session)
@@ -568,6 +595,7 @@ async def registry_proposal(
     this is a proposal, not a registration, and nothing is written on chain.
     """
     operator = session.get("sub") or ""
+    _require_board_owner(operator)
     nonce = req.operator_nonce or os.urandom(32).hex()
     proposal = registry_chain.build_proposal(
         owner=operator,
@@ -590,6 +618,7 @@ async def registry_publish(
     signature before storing anything.
     """
     operator = session.get("sub") or ""
+    _require_board_owner(operator)
     declaration = req.declaration or {}
     if declaration.get("owner") != operator:
         raise HTTPException(

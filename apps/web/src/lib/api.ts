@@ -3,6 +3,7 @@ import {
   BudgetStatus,
   AccountBudget,
   AccountBudgetSummary,
+  DIDAnchorCheck,
   DerivedAddress,
   IntentQuote,
   IntentPreparation,
@@ -573,6 +574,17 @@ export async function claimBoard(boardId: string, ipAddress: string, nearAccount
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ board_id: boardId, ip_address: ipAddress, near_account: nearAccount }),
     });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
+
+/** Ask the board to re-verify, from the chain alone, that it belongs to its owner's wallet. */
+export async function fetchDIDAnchor(): Promise<DIDAnchorCheck | null> {
+  try {
+    const res = await authedFetch(`${API_BASE}/near/agent/did/verify`, { cache: "no-store" });
     if (!res.ok) return null;
     return await res.json();
   } catch {

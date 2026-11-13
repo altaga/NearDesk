@@ -260,11 +260,24 @@ export interface AgentEconomyMetrics {
   }>;
 }
 
+/** Result of re-checking, from the chain alone, that a board belongs to its owner's wallet. */
+export interface DIDAnchorCheck {
+  anchored: boolean;
+  did?: string;
+  owner?: string;
+  board_id?: string;
+  contract?: string;
+  reason?: string;
+  detail?: string;
+  registered_at_block?: number;
+  checks: Array<{ name: string; ok: boolean; detail?: string }>;
+}
+
 export interface W3CDIDDocument {
   "@context": string[];
   id: string;
   alsoKnownAs?: string[];
-  controller: string;
+  controller: string | string[];
   verificationMethod: Array<{
     id: string;
     type: string;

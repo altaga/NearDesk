@@ -2,8 +2,8 @@
 
 import React, { useState, useEffect } from "react";
 import { Fingerprint, Copy, Check, Search, Code, ShieldCheck, ArrowUpRight } from "lucide-react";
-import { fetchDIDDocument, fetchVerifiableCredential, resolveDIDOnChain } from "../lib/api";
-import { W3CDIDDocument, VerifiableCredential } from "../lib/types";
+import { fetchDIDDocument, fetchVerifiableCredential, resolveDIDOnChain, fetchDIDAnchor } from "../lib/api";
+import { W3CDIDDocument, VerifiableCredential , DIDAnchorCheck } from "../lib/types";
 
 export const AgentDIDCard: React.FC = () => {
   const [didDoc, setDidDoc] = useState<W3CDIDDocument | null>(null);
@@ -13,10 +13,19 @@ export const AgentDIDCard: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState<string>("root.near");
   const [resolveResult, setResolveResult] = useState<any>(null);
   const [resolving, setResolving] = useState<boolean>(false);
+  const [anchor, setAnchor] = useState<DIDAnchorCheck | null>(null);
+  const [anchoring, setAnchoring] = useState<boolean>(false);
+
+  const verifyAnchor = async () => {
+    setAnchoring(true);
+    setAnchor(await fetchDIDAnchor());
+    setAnchoring(false);
+  };
 
   useEffect(() => {
     fetchDIDDocument().then((d) => d && setDidDoc(d));
     fetchVerifiableCredential().then((c) => c && setVc(c));
+    verifyAnchor();
   }, []);
 
   const copyDID = () => {
@@ -116,6 +125,51 @@ export const AgentDIDCard: React.FC = () => {
         >
           Live Resolver
         </button>
+      </div>
+
+      {/* Whose board is this? The DID is the board's own; its owner is the wallet that registered it. */}
+      <div className="bg-[#090A0D] border border-[#1A1D24] rounded p-2.5 flex flex-col gap-1.5 text-[10px] font-mono" aria-label="Board identity">
+        <div className="flex justify-between gap-2">
+          <span className="text-[#6B7280] uppercase tracking-wider">Board DID</span>
+          <span className="text-[#EDEDEF] break-all text-right">{didDoc?.id ?? "..."}</span>
+        </div>
+        <div className="flex justify-between gap-2">
+          <span className="text-[#6B7280] uppercase tracking-wider">Owner wallet</span>
+          <span className="text-[#EDEDEF] break-all text-right">
+            {Array.isArray(didDoc?.controller)
+              ? (didDoc!.controller as string[]).map((c) => c.replace("did:near:", "")).join(", ")
+              : (didDoc?.controller || "").replace("did:near:", "") || "..."}
+          </span>
+        </div>
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[#6B7280] uppercase tracking-wider">On-chain link</span>
+          <span className="flex items-center gap-2">
+            <span className={anchor?.anchored ? "text-[#00EC97]" : "text-amber-400"}>
+              {anchoring
+                ? "verifying..."
+                : anchor?.anchored
+                ? `ANCHORED on NEAR (block ${anchor.registered_at_block ?? "?"})`
+                : anchor?.reason === "not_registered"
+                ? "NOT REGISTERED ON CHAIN YET"
+                : anchor
+                ? "NOT VERIFIED"
+                : "unknown"}
+            </span>
+            <button onClick={verifyAnchor} className="text-[#7E8492] hover:text-[#EDEDEF] underline" aria-label="Verify on chain">
+              verify
+            </button>
+          </span>
+        </div>
+        {anchor && anchor.checks.length > 0 && (
+          <ul className="text-[#7E8492] leading-relaxed">
+            {anchor.checks.map((c) => (
+              <li key={c.name}>
+                <span className={c.ok ? "text-[#00EC97]" : "text-red-400"}>{c.ok ? "ok" : "FAIL"}</span> {c.name.replace(/_/g, " ")}
+              </li>
+            ))}
+          </ul>
+        )}
+        {anchor && !anchor.anchored && anchor.detail && <span className="text-[#7E8492]">{anchor.detail}</span>}
       </div>
 
       {/* View 1: DID Document (JSON-LD) */}

@@ -116,14 +116,21 @@ export async function signDeclarationWithWallet(params: {
     return { signature: bytesToHex(raw), publicKey };
   };
 
-  // A. The official SDK, connected account.
+  // A. The official SDK, connected account. It waits for an answer from the extension: if none
+  // comes (no extension, closed popup) the operator must not be left staring at a spinner, so it
+  // gives up after a while and the injected wallet (B) gets its turn.
   if (sdkWallet?.signMessage) {
     try {
       const signed = await attempt(() =>
-        sdkWallet.signMessage({
-          ...messageParams,
-          accountIdentifier: { accountId: params.accountId },
-        })
+        Promise.race([
+          sdkWallet.signMessage({
+            ...messageParams,
+            accountIdentifier: { accountId: params.accountId },
+          }),
+          new Promise<never>((_, reject) =>
+            setTimeout(() => reject(new Error("the wallet SDK did not answer in time")), 45000)
+          ),
+        ])
       );
       if (signed) return signed;
     } catch (err) {

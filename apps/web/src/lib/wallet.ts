@@ -1,6 +1,7 @@
 "use client";
 
 import { p2pClient } from "./webrtc";
+import { rpcCall } from "./rpc";
 import { verifyNearSignature } from "./nep413";
 
 export type WalletProvider = "operator_node" | "private_key" | "mynearwallet" | "meteor" | "injected";
@@ -22,8 +23,6 @@ export interface WalletSession {
 
 const STORAGE_KEY = "neardesk_wallet_session";
 const METEOR_KEYSTORE_PREFIX = "_meteor_wallet";
-const RPC_TESTNET = "https://rpc.testnet.near.org";
-const RPC_MAINNET = "https://rpc.mainnet.near.org";
 
 /**
  * How long to wait for the wallet extension to answer a sign-in request.
@@ -200,25 +199,14 @@ export async function queryNearAccountBalance(
   accountId: string,
   network: "testnet" | "mainnet" = "testnet"
 ): Promise<{ exists: boolean; balance_near: number }> {
-  const rpcUrl = network === "mainnet" ? RPC_MAINNET : RPC_TESTNET;
   try {
-    const res = await fetch(rpcUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        jsonrpc: "2.0",
-        id: "neardesk-wallet-check",
-        method: "query",
-        params: {
-          request_type: "view_account",
-          finality: "optimistic",
-          account_id: accountId,
-        },
-      }),
+    const data = await rpcCall(network, {
+      jsonrpc: "2.0",
+      id: "neardesk-wallet-check",
+      method: "query",
+      params: { request_type: "view_account", finality: "optimistic", account_id: accountId },
     });
-
-    if (!res.ok) return { exists: false, balance_near: 0 };
-    const data = await res.json();
+    if (!data) return { exists: false, balance_near: 0 };
     if (data.error || !data.result) {
       return { exists: false, balance_near: 0 };
     }
@@ -353,24 +341,14 @@ async function findSigningAccessKey(
   signature: string,
   network: "testnet" | "mainnet"
 ): Promise<string | null> {
-  const rpcUrl = network === "mainnet" ? RPC_MAINNET : RPC_TESTNET;
   try {
-    const res = await fetch(rpcUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        jsonrpc: "2.0",
-        id: "neardesk-access-keys",
-        method: "query",
-        params: {
-          request_type: "view_access_key_list",
-          finality: "optimistic",
-          account_id: accountId,
-        },
-      }),
+    const data = await rpcCall(network, {
+      jsonrpc: "2.0",
+      id: "neardesk-access-keys",
+      method: "query",
+      params: { request_type: "view_access_key_list", finality: "optimistic", account_id: accountId },
     });
-    if (!res.ok) return null;
-    const data = await res.json();
+    if (!data) return null;
     const keys: string[] = (data?.result?.keys || [])
       .map((k: { public_key?: string }) => k?.public_key)
       .filter(Boolean);
