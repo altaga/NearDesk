@@ -46,7 +46,7 @@ KEY_FILE = API_DIR / "data" / "registry_key.json"
 
 # The registry lives in a sub account of the station: only the parent account
 # can create it, and the station is the one that publishes the registrations.
-DEFAULT_CONTRACT_ID = "registry.neardesk-op-7708.testnet"
+DEFAULT_CONTRACT_ID = "registry-v2.neardesk-op-7708.testnet"
 
 # The methods the station is allowed to call on the registry.
 REGISTRY_METHODS = [
@@ -55,6 +55,7 @@ REGISTRY_METHODS = [
     "registrations_for",
     "all_registrations",
     "station_of",
+    "registration_of",
     "owner_of",
     "registration_count",
 ]

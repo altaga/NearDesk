@@ -135,6 +135,16 @@ def serialize_add_key_action(
     return bytes(out)
 
 
+def _failure_text(failure: Any) -> str:
+    """The human readable reason of a failed receipt (a contract panic message when there is one)."""
+    try:
+        kind = failure["ActionError"]["kind"]
+        execution = kind["FunctionCallError"]["ExecutionError"]
+        return str(execution)[:300]
+    except Exception:
+        return json.dumps(failure, default=str)[:300]
+
+
 async def _sign_and_broadcast(
     client,
     receiver_id: str,
@@ -198,16 +208,26 @@ async def _sign_and_broadcast(
 
     result = data.get("result") or {}
     transaction = result.get("transaction") or {}
-    receipts = result.get("receipts") or []
 
-    outcome = "success"
-    for receipt in receipts:
-        for outcome_entry in receipt.get("receipt", {}).get("outcome", {}).get("executed", {}).get("logs", []):
-            logger.info(f"[contract] {outcome_entry}")
-        status = receipt.get("receipt", {}).get("outcome", {}).get("status")
-        if status and status.get("Failure"):
-            outcome = "failure"
-            logger.error(f"[contract] failure: {status['Failure']}")
+    # A transaction can be accepted by the chain while the contract call INSIDE it fails (a panic in
+    # the contract): that failure is in the receipts' outcomes, not in the transaction's own status.
+    # Reading only the first would report a rejected registration as a success.
+    failure = None
+    status = result.get("status")
+    if isinstance(status, dict) and status.get("Failure"):
+        failure = status["Failure"]
+    for entry in result.get("receipts_outcome") or []:
+        outcome_body = entry.get("outcome") or {}
+        for log_line in outcome_body.get("logs") or []:
+            logger.info(f"[contract] {log_line}")
+        entry_status = outcome_body.get("status")
+        if isinstance(entry_status, dict) and entry_status.get("Failure") and failure is None:
+            failure = entry_status["Failure"]
+    outcome = "failure" if failure else "success"
+    error_text = None
+    if failure:
+        error_text = _failure_text(failure)
+        logger.error(f"[contract] failure: {error_text}")
 
     base_exp = (
         "https://nearblocks.io"
@@ -219,6 +239,7 @@ async def _sign_and_broadcast(
     return {
         "ok": outcome == "success",
         "outcome": outcome,
+        "error": error_text,
         "tx_hash": tx_hash,
         "explorer_url": f"{base_exp}/txs/{tx_hash}" if tx_hash else "",
         "account_id": client.account_id,

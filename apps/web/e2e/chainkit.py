@@ -59,6 +59,7 @@ def verify_ed(pub_raw: bytes, sig: bytes, msg: bytes) -> bool:
         return False
 
 
+REGISTRY = "registry-v2.neardesk-op-7708.testnet"
 RPCS = ["https://rpc.testnet.fastnear.com", "https://test.rpc.fastnear.com", "https://archival-rpc.testnet.near.org", "https://rpc.testnet.near.org"]
 
 
@@ -87,6 +88,9 @@ def independent_verify(entry: dict, owner: str) -> dict:
     """A reader that trusts nothing but the contract's data: re-derives every claim."""
     out = {}
     d = json.loads(entry["declaration"])
+    out["declaration_v2"] = d.get("kind") == "neardesk.hardware.declaration.v2"
+    out["signed_for_this_contract"] = entry["operator_recipient"] == REGISTRY and d.get("operator_recipient") == REGISTRY
+    out["indexed_by_the_boards_key"] = entry.get("board_account") == d["board_account"]
     board_raw = b58d(d["board_pubkey"].split(":")[1])
     out["identity_consistent"] = d["board_account"] == board_raw.hex() and d["board_did"] == "did:near:" + board_raw.hex()
     out["board_signed_it"] = entry["station_pubkey"] == d["board_pubkey"] and verify_ed(board_raw, bytes.fromhex(entry["station_signature"]), entry["declaration"].encode())
@@ -97,3 +101,41 @@ def independent_verify(entry: dict, owner: str) -> dict:
     return out
 
 
+
+
+def container_call(contract: str, method: str, args: dict) -> dict:
+    """Send a contract transaction from the emulator's relayer account (what a relayer can do, an attacker's relayer can too)."""
+    import subprocess, os
+    code = (
+        "import sys, json, asyncio\n"
+        "sys.path.insert(0, '/opt/neardesk/api')\n"
+        "from app.near_chain.onchain import near_onchain\n"
+        "from app.near_chain.contract_ops import call_contract\n"
+        "p = json.load(sys.stdin)\n"
+        "print(json.dumps(asyncio.run(call_contract(near_onchain, p['contract'], p['method'], p['args']))))\n"
+    )
+    r = subprocess.run(["docker", "exec", "-i", "neardesk-jetson-nano", "python", "-c", code], input=json.dumps({"contract": contract, "method": method, "args": args}),
+                       capture_output=True, text=True, encoding="utf8", env={**os.environ, "MSYS_NO_PATHCONV": "1"})
+    out = (r.stdout.strip().splitlines() or ["{}"])[-1]
+    try:
+        return json.loads(out)
+    except ValueError:
+        return {"ok": False, "error": (r.stderr or r.stdout)[-300:]}
+
+
+def declaration_text(decl: dict) -> str:
+    return json.dumps(decl, sort_keys=True, separators=(",", ":"))
+
+
+def forge_registration(board: "Wallet", wallet: "Wallet", owner: str, station: str, board_id: str, issued_at: int, nonce: bytes | None = None, recipient: str | None = None) -> dict:
+    """The arguments of a `register` call that is internally perfect (both signatures valid) for ANY owner we name."""
+    import os as _os
+    nonce = nonce or _os.urandom(32)
+    recipient = recipient or REGISTRY
+    decl = {"kind": "neardesk.hardware.declaration.v2", "board_id": board_id, "owner": owner, "board_pubkey": board.pub, "board_account": board.account,
+            "board_did": "did:near:" + board.account, "station": station, "hardware_type": "fake", "endpoint": "x", "network": "testnet",
+            "issued_at": issued_at, "operator_nonce": nonce.hex(), "operator_recipient": recipient}
+    text = declaration_text(decl)
+    return {"declaration": text, "station_signature": board.priv.sign(text.encode()).hex(), "station_pubkey": board.pub,
+            "operator_signature": wallet.priv.sign(nep413_digest(text, nonce, recipient)).hex(), "operator_pubkey": wallet.pub,
+            "operator_nonce": nonce.hex(), "operator_recipient": recipient}

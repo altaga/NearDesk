@@ -35,11 +35,11 @@ logger = logging.getLogger("neardesk.registry")
 # The account that hosts the registry contract.
 REGISTRY_CONTRACT_ID = (
     os.getenv("NEARDESK_REGISTRY_CONTRACT")
-    or "registry.neardesk-op-7708.testnet"
+    or "registry-v2.neardesk-op-7708.testnet"
 )
 
 # The kind of declaration this contract understands.
-DECLARATION_KIND = "neardesk.hardware.declaration.v1"
+DECLARATION_KIND = "neardesk.hardware.declaration.v2"
 
 
 def canonical_declaration(declaration: Dict[str, Any]) -> str:

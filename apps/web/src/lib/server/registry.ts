@@ -17,12 +17,15 @@ import { base58Decode, nep413BorshPayload, sha256, utf8ToBytes } from "../nep413
 
 /** The account that hosts the registry contract. */
 export const REGISTRY_CONTRACT_ID =
-  process.env.NEARESK_REGISTRY_CONTRACT || "registry.neardesk-op-7708.testnet";
+  process.env.NEARDESK_REGISTRY_CONTRACT || "registry-v2.neardesk-op-7708.testnet";
 
 /** Public RPC. Any node works: the data is on chain, not on a server. */
 export const REGISTRY_NETWORK: "testnet" | "mainnet" = process.env.NEAR_NETWORK === "mainnet" ? "mainnet" : "testnet";
 
 export interface ChainRegistration {
+  /** The board's identity: the hex of its own key. board_id below is only a label. */
+  board_account: string;
+  board_pubkey: string;
   board_id: string;
   owner: string;
   station: string;
@@ -106,7 +109,7 @@ async function callView(
 // instead of trusting the list (the board does the same in app/near_agent/did_verify.py).
 // ---------------------------------------------------------------------------------------------
 
-const DECLARATION_KIND = "neardesk.hardware.declaration.v1";
+const DECLARATION_KIND = "neardesk.hardware.declaration.v2";
 
 function hexToBytes(hex: string): Uint8Array {
   const clean = (hex || "").trim();
@@ -160,6 +163,10 @@ export async function verifyChainEntry(
   if (declaration.kind !== DECLARATION_KIND) return { ok: false, reason: "unknown declaration kind" };
   if (String(declaration.owner || "").toLowerCase() !== who || String(entry.owner || "").toLowerCase() !== who) {
     return { ok: false, reason: "it names a different owner" };
+  }
+  // The owner's wallet signed for THIS contract: a signature lifted from another contract is not consent.
+  if (entry.operator_recipient !== REGISTRY_CONTRACT_ID || declaration.operator_recipient !== REGISTRY_CONTRACT_ID) {
+    return { ok: false, reason: "the owner's signature was made for a different contract" };
   }
 
   try {

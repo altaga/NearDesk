@@ -62,8 +62,8 @@ R.check("register", "the registration lands on NEAR testnet (real transaction)",
 time.sleep(4)
 
 # ------------------------------------------------------------------------------ verify from the chain alone
-entries = chain_view("registry.neardesk-op-7708.testnet", "registrations_for", {"owner": ME})
-mine = [e for e in entries if e["board_id"] == board_id]
+entries = chain_view(REGISTRY, "registrations_for", {"owner": ME})
+mine = [e for e in entries if e["board_account"] == board_account]
 R.check("anchor", "the contract holds one registration for our wallet and this board", len(mine) == 1 and mine[0]["active"])
 checks = independent_verify(mine[0], ME) if mine else {}
 for name, ok in checks.items():
@@ -78,6 +78,30 @@ R.check("vc", "…and its proof verifies with the board's key", verify_ed(bytes.
 # ------------------------------------------------------------------------------ the owner is the only one who can re-assign it
 s, p2 = call("POST", "/registry/proposal", {"board_id": board_id, "hardware_type": "x", "endpoint": "cloud"}, t=mint(stranger.account))
 R.check("attack", "a stranger cannot reach the board through the cloud at all", s == 404, f"HTTP {s}")
+
+# ------------------------------------------------------------------------------ the contract itself refuses what it can check
+station = api(BOARD, "GET", "/v1/near/account", TOK)[1]["account_id"]
+att_board, att_wallet = Wallet(), Wallet()
+now = int(time.time())
+res = container_call(REGISTRY, "register", forge_registration(att_board, att_wallet, ME, station, "Impersonation000001", now))
+R.check("contract", "an attacker cannot register a board under OUR implicit account with THEIR wallet key (rejected on chain)", res.get("ok") is False and "not the key of this implicit account" in json.dumps(res), str(res.get("error"))[:110])
+
+res = container_call(REGISTRY, "register", forge_registration(att_board, att_wallet, att_wallet.account, station, board_id, now))
+time.sleep(4)
+R.check("contract", "reusing OUR board's serial with their own key registers THEIR board, not ours", res.get("ok") is True, "serial is only a label")
+still = [e for e in chain_view(REGISTRY, "registrations_for", {"owner": ME}) if e["board_account"] == board_account]
+R.check("contract", "…and OUR registration is untouched (the old design let this delete it)", len(still) == 1 and still[0]["active"])
+container_call(REGISTRY, "deactivate", {"board_account": att_board.account})
+
+old = json.loads(mine[0]["declaration"])
+replay = {"declaration": mine[0]["declaration"], "station_signature": mine[0]["station_signature"], "station_pubkey": mine[0]["station_pubkey"],
+          "operator_signature": mine[0]["operator_signature"], "operator_pubkey": mine[0]["operator_pubkey"], "operator_nonce": mine[0]["operator_nonce"], "operator_recipient": mine[0]["operator_recipient"]}
+res = container_call(REGISTRY, "register", replay)
+R.check("contract", "replaying our own signed declaration is rejected on chain (not newer)", res.get("ok") is False and "not newer" in json.dumps(res), str(res.get("error"))[:90])
+
+wrong_contract = forge_registration(att_board, att_wallet, att_wallet.account, station, "WrongContract00001", now, recipient="other.testnet")
+res = container_call(REGISTRY, "register", wrong_contract)
+R.check("contract", "a signature made for another contract is rejected on chain", res.get("ok") is False, str(res.get("error"))[:90])
 
 print("\nexplorer:", (pub.get("explorer_url") or ""))
 reset_board()

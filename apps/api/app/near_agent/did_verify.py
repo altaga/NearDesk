@@ -27,7 +27,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from app.config import settings
 from app.near_chain.onchain import b58decode
 
-DECLARATION_KIND = "neardesk.hardware.declaration.v1"
+DECLARATION_KIND = "neardesk.hardware.declaration.v2"
 
 KeyLister = Callable[[str], Awaitable[Optional[List[str]]]]
 
@@ -57,6 +57,7 @@ async def verify_registration(
     owner: str,
     list_account_keys: KeyLister,
     this_board_pubkey: Optional[str] = None,
+    contract_id: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Verify one contract registration. `this_board_pubkey`, when given, must be the board's key."""
     from app.auth.near_auth import nep413_digest
@@ -138,7 +139,11 @@ async def verify_registration(
         detail = f"error: {exc}"
     _check(checks, "owner_key_belongs_to_owner", belongs, detail)
 
-    # 6. still in force
+    # 6. the owner's signature was made for THIS contract (it cannot be lifted from another)
+    if contract_id is not None:
+        _check(checks, "signed_for_this_contract", entry.get("operator_recipient") == contract_id and declaration.get("operator_recipient") == contract_id, str(entry.get("operator_recipient")))
+
+    # 7. still in force
     _check(checks, "registration_active", entry.get("active", True) is not False)
 
     return {"anchored": all(c["ok"] for c in checks), "checks": checks}
@@ -146,10 +151,15 @@ async def verify_registration(
 
 async def verify_board(
     owner: str,
-    board_id: str,
+    board_account: str,
     this_board_pubkey: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Read the registry contract and verify the registration of `board_id` for `owner`."""
+    """
+    Read the registry contract and verify the registration of a board for `owner`.
+
+    The board is found by its ACCOUNT (the hex of its own key), never by its serial: the serial is a
+    label that anybody can reuse.
+    """
     from app.auth.near_auth import near_auth_manager
     from app.board.registry_chain import REGISTRY_CONTRACT_ID
     from app.near_chain.contract_ops import read_contract
@@ -161,21 +171,22 @@ async def verify_board(
     if not view.get("ok"):
         return {"anchored": False, "reason": "chain_unreadable", "checks": [], "detail": str(view.get("error"))[:200]}
 
-    entries = [e for e in (view.get("json") or []) if e.get("board_id") == board_id]
+    entries = [e for e in (view.get("json") or []) if e.get("board_account") == board_account]
     if not entries:
         return {
             "anchored": False, "reason": "not_registered", "checks": [],
-            "detail": f"{owner} has no registration for {board_id} in {REGISTRY_CONTRACT_ID}.",
+            "detail": f"{owner} has no registration for this board in {REGISTRY_CONTRACT_ID}.",
             "contract": REGISTRY_CONTRACT_ID,
         }
 
     async def keys(account: str) -> Optional[List[str]]:
         return await near_auth_manager._fetch_onchain_access_keys(account, settings.NEAR_RPC_URL)
 
-    result = await verify_registration(entries[-1], owner, keys, this_board_pubkey)
+    result = await verify_registration(entries[-1], owner, keys, this_board_pubkey, REGISTRY_CONTRACT_ID)
     result.update({
         "contract": REGISTRY_CONTRACT_ID,
-        "board_id": board_id,
+        "board_id": entries[-1].get("board_id"),
+        "board_account": board_account,
         "owner": owner,
         "registered_at_block": entries[-1].get("registered_at"),
         "reason": "ok" if result["anchored"] else "verification_failed",

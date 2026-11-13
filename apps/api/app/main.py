@@ -431,7 +431,7 @@ async def verify_did_anchor(session: Dict[str, Any] = Depends(require_session)):
     from app.board import identity as board_identity
 
     owner = (pairing_manager.get_status().get("near_owner") or "").strip()
-    result = await verify_board(owner, board_identity.board_id(), board_key.public_b58)
+    result = await verify_board(owner, board_key.account_id, board_key.public_b58)
     result["did"] = board_key.did
     return result
 

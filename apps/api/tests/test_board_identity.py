@@ -19,7 +19,7 @@ from app.near_agent import did_verify
 from app.near_agent.did_verify import verify_registration
 from app.near_chain.onchain import b58encode
 
-REGISTRY = "registry.test.testnet"
+REGISTRY = "registry-v2.test.testnet"
 
 
 def _key():
@@ -35,7 +35,7 @@ def _registration(owner_account=None, tamper=None, board_signer=None, operator_s
     owner = owner_account or owner_raw.hex()          # default: an implicit account, id == key
     nonce = os.urandom(32)
     declaration = {
-        "kind": "neardesk.hardware.declaration.v1", "board_id": "JetsonNano00000001", "owner": owner,
+        "kind": "neardesk.hardware.declaration.v2", "board_id": "JetsonNano00000001", "owner": owner,
         "board_pubkey": board_pub, "board_account": board_raw.hex(), "board_did": f"did:near:{board_raw.hex()}",
         "station": "relayer.testnet", "hardware_type": "jetson", "endpoint": "x", "network": "testnet",
         "issued_at": 1, "operator_nonce": nonce.hex(), "operator_recipient": REGISTRY,
@@ -60,7 +60,7 @@ async def _no_keys(_account):
 
 
 def _run(entry, owner, keys=_no_keys, board_pub=None):
-    return asyncio.run(verify_registration(entry, owner, keys, board_pub))
+    return asyncio.run(verify_registration(entry, owner, keys, board_pub, REGISTRY))
 
 
 def _failed(result):
@@ -116,6 +116,14 @@ def test_it_must_be_this_board():
     entry, owner, _, _ = _registration()
     _, _, other_board = _key()
     assert "is_this_board" in _failed(_run(entry, owner, board_pub=other_board))
+
+
+def test_a_signature_made_for_another_contract_is_rejected():
+    entry, owner, _, _ = _registration()
+    d = json.loads(entry["declaration"])
+    assert _run(entry, owner)["anchored"]
+    entry["operator_recipient"] = "elsewhere.testnet"
+    assert "signed_for_this_contract" in _failed(_run(entry, owner))
 
 
 def test_deactivated_registration_is_not_anchored():

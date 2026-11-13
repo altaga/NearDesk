@@ -14,7 +14,8 @@ const check = (name: string, ok: boolean, extra = "") => {
   if (!ok) failed++;
 };
 
-const RECIPIENT = "registry.test.testnet";
+import { REGISTRY_CONTRACT_ID } from "../src/lib/server/registry";
+const RECIPIENT = REGISTRY_CONTRACT_ID;
 const hex = (b: Uint8Array) => Buffer.from(b).toString("hex");
 const near = (pk: Uint8Array) => "ed25519:" + bs58.encode(Buffer.from(pk));
 const sha = (b: Uint8Array) => new Uint8Array(createHash("sha256").update(b).digest());
@@ -25,7 +26,7 @@ function entry(opts: { owner?: string; operator?: nacl.SignKeyPair; boardSigner?
   const owner = opts.owner ?? hex(wallet.publicKey);
   const nonce = nacl.randomBytes(32);
   const declaration: Record<string, unknown> = {
-    kind: "neardesk.hardware.declaration.v1", board_id: "JetsonNano00000001", owner, board_pubkey: near(board.publicKey),
+    kind: "neardesk.hardware.declaration.v2", board_id: "JetsonNano00000001", owner, board_pubkey: near(board.publicKey),
     board_account: hex(board.publicKey), board_did: `did:near:${hex(board.publicKey)}`, station: "relayer.testnet",
     hardware_type: "jetson", endpoint: "x", network: "testnet", issued_at: 1, operator_nonce: hex(nonce), operator_recipient: RECIPIENT,
     ...(opts.tamper || {}),
@@ -38,6 +39,7 @@ function entry(opts: { owner?: string; operator?: nacl.SignKeyPair; boardSigner?
     owner,
     walletPub: near(wallet.publicKey),
     e: {
+      board_account: hex(board.publicKey), board_pubkey: near(board.publicKey),
       board_id: "JetsonNano00000001", owner, station: "relayer.testnet", hardware_type: "jetson", endpoint: "x", network: "testnet",
       declaration: text, station_signature: hex(nacl.sign.detached(Buffer.from(text), signer.secretKey)), station_pubkey: near(board.publicKey),
       operator_signature: hex(nacl.sign.detached(digest, operator.secretKey)), operator_pubkey: near(operator.publicKey),
@@ -81,6 +83,9 @@ async function main() {
   d.endpoint = "evil";
   tampered.e.declaration = JSON.stringify(d);
   check("a declaration changed after signing is rejected", !(await verifyChainEntry(tampered.e, tampered.owner)).ok);
+
+  const foreign = entry({ tamper: { operator_recipient: "some-other-contract.testnet" } });
+  check("a signature made for another contract is rejected", !(await verifyChainEntry(foreign.e, foreign.owner)).ok);
 
   process.exit(failed ? 1 : 0);
 }
