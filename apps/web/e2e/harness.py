@@ -79,7 +79,9 @@ def new_account(prefix: str = "e2e") -> str:
 
 def open_desk(playwright, account: str, token: str, owner: bool = False, headless: bool = True):
     browser = playwright.chromium.launch(headless=headless)
-    ctx = browser.new_context(viewport={"width": 1440, "height": 900})
+    # Chrome asks the user, once, to let a public page reach a device on their own network (the board
+    # during setup). A headless run cannot click that prompt, so grant it the way a person would.
+    ctx = browser.new_context(viewport={"width": 1440, "height": 900}, permissions=["local-network-access"])
     page = ctx.new_page()
     page.goto(f"{WEB}/login", wait_until="domcontentloaded")
     page.evaluate(

@@ -189,7 +189,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                 <div className="border border-dashed border-[#1E222A] rounded p-3 text-[11px] text-[#7E8492] leading-relaxed">
                   {scanning
                     ? "Scanning for edge endpoints..."
-                    : "No edge endpoint answered. Nothing is paired: power the board, plug the USB-C gadget link, or start the container emulator, then rescan."}
+                    : "No edge endpoint answered. Nothing is paired: power the board, plug the USB-C gadget link, or start the container emulator, then rescan. If your browser asked to allow access to devices on your local network, choose Allow: setup talks to the board on your network once, and only setup does. If you dismissed it, re-enable it from the lock icon next to the address, then rescan."}
                 </div>
               )}
               {nodes.map((node, idx) => {

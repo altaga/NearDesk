@@ -40,12 +40,22 @@ app = FastAPI(
     version="0.2.0"
 )
 
+# Only the NearDesk desk may talk to this board from a browser. Setup runs in the operator's own
+# browser against the board's local address; with "*" ANY website the operator visits could reach an
+# unpaired board on their network and start pairing it. Browsers also treat a public page calling a
+# local address as a "private network" request (Chrome blocks it unless the board says it allows it),
+# so that is allowed explicitly, and only for these origins.
+_DESK_ORIGIN_RE = (
+    r"^https://neardesk[a-z0-9-]*\.vercel\.app$"      # production and its previews
+    r"|^https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$"  # the desk running next to the board
+)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origin_regex=os.getenv("DESK_ALLOWED_ORIGIN_REGEX") or _DESK_ORIGIN_RE,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    allow_private_network=True,
 )
 
 app.include_router(vault_router)
