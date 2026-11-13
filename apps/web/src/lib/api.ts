@@ -359,7 +359,7 @@ export async function fetchFleetRegistry(): Promise<FleetRegistry | null> {
 }
 
 export const LOCAL_EMU_TARGETS = [
-  { url: "http://127.0.0.1:8000", label: "Jetson Nano (Docker emulator)", type: "local_node" },
+  { url: "http://127.0.0.1:8000", label: "Jetson Nano (this computer)", type: "local_node" },
   { url: "http://192.168.55.1:8800", label: "Jetson USB Gadget Link", type: "usb_gadget" },
 ];
 
@@ -626,7 +626,23 @@ export async function resolveDIDOnChain(didOrAccount: string): Promise<any> {
   }
 }
 
-export type ChatTier = "light" | "smart" | "heavy";
+export type ChatTier = "light" | "smart" | "heavy" | "local" | "auto";
+
+export interface BoardCapabilities {
+  local_model: { available: boolean; name: string | null };
+  auto_routing: boolean;
+  tiers: string[];
+}
+
+/** What this board offers beyond the basics. The desk shows only these; it never guesses from the kind of machine. */
+export async function fetchBoardCapabilities(): Promise<BoardCapabilities | null> {
+  try {
+    const res = await authedFetch(`${API_BASE}/board/capabilities`, { cache: "no-store" });
+    return res.ok ? await res.json() : null;
+  } catch {
+    return null;
+  }
+}
 
 export async function sendChatMessage(
   messages: Array<{ role: string; content: string }>,

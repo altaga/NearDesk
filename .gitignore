@@ -89,3 +89,4 @@ Skills/
 # Worker local secrets
 .dev.vars
 .wrangler/
+apps/board-emu/docker-compose.override.yml

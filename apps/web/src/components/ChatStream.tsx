@@ -8,6 +8,8 @@ import {
   ChatSessionInfo,
   StoredChatMessage,
   createChatSession,
+  fetchBoardCapabilities,
+  BoardCapabilities,
   deleteChatSessions,
   getChatSession,
   listChatSessions,
@@ -16,6 +18,9 @@ import {
 } from "../lib/api";
 import { APPROVAL_RESULT_EVENT, approvalOutcomeText } from "../lib/approvalResult";
 import { ApprovalRequest } from "../lib/types";
+
+const AUTO_TIER = { id: "auto" as ChatTier, label: "Auto", hint: "Picks the right model for each message: this board's own model when it is enough, the cloud when it is not" };
+const LOCAL_TIER = { id: "local" as ChatTier, label: "Local", hint: "Answers on this board with its own model: no credits, nothing leaves the device" };
 
 const TIERS: Array<{ id: ChatTier; label: string; hint: string }> = [
   { id: "light", label: "Light", hint: "Qwen3.8-27B: fast, cheap, tools" },
@@ -68,6 +73,16 @@ export const ChatStream: React.FC<ChatStreamProps> = ({
   const [input, setInput] = useState<string>("");
   const [loading, setLoading] = useState<boolean>(false);
   const [tier, setTier] = useState<ChatTier>("light");
+  const [caps, setCaps] = useState<BoardCapabilities | null>(null);
+  const tiers = [...(caps?.auto_routing ? [AUTO_TIER] : []), ...(caps?.local_model.available ? [LOCAL_TIER] : []), ...TIERS];
+
+  useEffect(() => {
+    fetchBoardCapabilities().then((c) => {
+      setCaps(c);
+      // a board that offers routing starts on it
+      if (c?.auto_routing) setTier((t) => (t === "light" ? "auto" : t));
+    });
+  }, []);
   const [expandedTools, setExpandedTools] = useState<Record<string, boolean>>({});
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
@@ -326,7 +341,7 @@ export const ChatStream: React.FC<ChatStreamProps> = ({
       {/* Input Box */}
       <div className="p-3 bg-[#0B0D11] border-t border-[#181B22]">
         <div className="flex items-center gap-1.5 mb-2" role="radiogroup" aria-label="Inference tier">
-          {TIERS.map((t) => (
+          {tiers.map((t) => (
             <button
               key={t.id}
               role="radio"

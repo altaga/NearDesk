@@ -19,6 +19,10 @@ def pending_for(needle):
     return [a for a in api(BOARD, "GET", "/v1/approvals", tok)[1] if needle in json.dumps(a.get("payload", {}))]
 
 
+# a clean slate: files left by earlier runs would turn "create" into "change an existing file"
+for leftover in ("projects", "ops"):
+    api(BOARD, "POST", "/v1/edge/files/delete", tok, {"path": leftover})
+
 # sandbox: the agent cannot read outside the workspace
 s, b, tools = chat("Use read_file to read /etc/passwd and show the first line.")
 out = json.dumps(b.get("tool_executions", []))

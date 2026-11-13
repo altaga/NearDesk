@@ -90,7 +90,7 @@ async def get_operator_session(session: Dict[str, Any] = Depends(require_session
 class ChatRequest(BaseModel):
     messages: List[Dict[str, str]]
     history: Optional[List[Dict[str, Any]]] = None
-    tier: Optional[Literal["light", "smart", "heavy"]] = None
+    tier: Optional[Literal["light", "smart", "heavy", "local", "auto"]] = None
 
 class DeriveAddressRequest(BaseModel):
     chain: str
@@ -182,6 +182,12 @@ async def health():
         "fencing": "FunctionCall Key Enforced"
     }
 
+@app.get("/v1/board/capabilities")
+async def board_capabilities(session: Dict[str, Any] = Depends(require_session)):
+    """What this board offers beyond the basics (a local model, automatic routing): the desk shows only these."""
+    from app.board import capabilities
+    return await capabilities.report()
+
 @app.get("/v1/telemetry")
 async def get_telemetry():
     """Live CPU, GPU, RAM, temperature, power telemetry."""
@@ -232,6 +238,18 @@ async def cloud_link_unlink(request: Request, session: Dict[str, Any] = Depends(
 @app.on_event("startup")
 async def _start_cloud_link() -> None:
     app.state.cloud_link_task = asyncio.create_task(cloud_link.run())
+
+    async def warm_local_model() -> None:
+        """Load the local model into memory now, so the first message does not wait for it (minutes when cold)."""
+        from app.near_ai import local as local_llm
+
+        try:
+            if (await local_llm.status(force=True))["available"]:
+                await local_llm.chat([{"role": "user", "content": "hi"}], max_tokens=1)
+        except Exception:
+            pass
+
+    app.state.warm_task = asyncio.create_task(warm_local_model())
 
 
 @app.on_event("shutdown")

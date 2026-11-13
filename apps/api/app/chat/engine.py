@@ -4,6 +4,8 @@ from typing import List, Dict, Any, Optional
 from app.config import settings
 from app.router.hybrid import hybrid_router
 from app.near_ai.cloud import cloud_gateway, REFUSAL_CODES
+from app.near_ai import local as local_llm
+from app.router import auto as auto_router
 from app.chat.desk_tools import TOOL_DEFINITIONS, dispatch_tool
 from app.board.telemetry import telemetry_collector
 from app.near_chain.mpc import chain_signatures
@@ -102,17 +104,33 @@ class ChatEngine:
         # The operator picks a tier (light / smart / heavy); the cloud gateway picks the
         # model, holds the NEAR AI key and charges the account. This board only forwards
         # the operator's signed session.
-        chosen_tier = model_tier if model_tier in ("light", "smart", "heavy") else "light"
+        requested = model_tier if model_tier in ("light", "smart", "heavy", "local", "auto") else "light"
+        local_status = await local_llm.status()
+        route_reason = None
         fallback_from = None
+        if requested == "auto":
+            if local_status["available"]:
+                chosen_tier, route_reason = await auto_router.pick(latest_user_msg)
+                emit("routed", tier=chosen_tier, reason=route_reason)
+            else:
+                chosen_tier = "light"
+        elif requested == "local" and not local_status["available"]:
+            chosen_tier, fallback_from = "light", "local"
+        else:
+            chosen_tier = requested
+
+        async def _complete(t: str, msgs, max_tokens: int = 4096):
+            """One model call: the board's own model for the local tier, the cloud gateway for the rest."""
+            if t == "local":
+                return await local_llm.chat(msgs, tools=TOOL_DEFINITIONS, temperature=0.2, max_tokens=min(max_tokens, 1536))
+            return await cloud_gateway.chat(session_token, t, msgs, tools=TOOL_DEFINITIONS, temperature=0.2, max_tokens=max_tokens)
 
         async def _call(t: str):
-            return await cloud_gateway.chat(
-                session_token, t, full_messages, tools=TOOL_DEFINITIONS, temperature=0.2, max_tokens=4096
-            )
+            return await _complete(t, full_messages)
 
         emit("thinking", tier=chosen_tier)
         res = await _call(chosen_tier)
-        if not res["ok"] and chosen_tier != "light" and res.get("error", {}).get("code") in ("near_ai_error", "near_ai_unreachable"):
+        if not res["ok"] and chosen_tier != "light" and res.get("error", {}).get("code") in ("near_ai_error", "near_ai_unreachable", "LOCAL_UNREACHABLE", "LOCAL_UNAVAILABLE"):
             # The selected model is unavailable: fall back to Light and say so.
             fallback_from = chosen_tier
             chosen_tier = "light"
@@ -197,7 +215,7 @@ class ChatEngine:
                 if len(convo[i]["content"]) > 700:
                     convo[i] = {**convo[i], "content": convo[i]["content"][:700] + " ...[older result shortened]"}
             emit("thinking", tier=chosen_tier, step=steps)
-            nxt = await cloud_gateway.chat(session_token, chosen_tier, convo, tools=TOOL_DEFINITIONS, temperature=0.2, max_tokens=4096)
+            nxt = await _complete(chosen_tier, convo)
             if not nxt["ok"]:
                 # The follow-up could not run (credit used up, cloud hiccup). Keep what the tools produced.
                 stopped_for = (nxt.get("error") or {}).get("code") or "followup_failed"
@@ -222,6 +240,7 @@ class ChatEngine:
             "route": "near_cloud",
             "model": res.get("model") or cloud_result.get("model"),
             "fallback_from": fallback_from,
+            "route_reason": route_reason,
             "content": content,
             "tool_executions": tool_executions,
             "agent_steps": steps,

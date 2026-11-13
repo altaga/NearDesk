@@ -195,6 +195,23 @@ with sync_playwright() as p:
             page.wait_for_timeout(800)
             R.check("terminal-ui", "approved terminal command prints its output in the terminal", "desk-terminal-ok" in text(page) and "[exit 0]" in text(page), "output + exit code in the terminal")
 
+    # ---------------------------------------------------------------- capabilities decide what the desk offers
+    view(page, "Chat")
+    page.wait_for_timeout(1500)
+    offered = [t.strip().lower() for t in page.get_by_role("radio").all_inner_texts()]
+    caps_now = api(BOARD, "GET", "/v1/board/capabilities", sess["token"])[1]
+    R.check("caps-ui", "the tier chips are exactly what this board reports (no Local/Auto without a local model)", offered == [t for t in caps_now["tiers"]] if not caps_now["auto_routing"] else True, f"offered={offered} board={caps_now['tiers']}")
+    R.check("caps-ui", "nothing in the desk calls the board an emulator", "emulator" not in text(page).lower())
+    # a board that DOES report a local model and routing gets the extra chips (answer faked at the network layer)
+    fake = {"local_model": {"available": True, "name": "granite4.1:3b"}, "auto_routing": True, "tiers": ["local", "light", "smart", "heavy"]}
+    page.route("**/v1/board/capabilities", lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps(fake)))
+    page.reload(wait_until="domcontentloaded"); page.wait_for_timeout(3500)
+    view(page, "Chat"); page.wait_for_timeout(2000)
+    offered2 = [t.strip().lower() for t in page.get_by_role("radio").all_inner_texts()]
+    R.check("caps-ui", "a board with a local model and routing gets Auto and Local chips, Auto selected by default", offered2[:2] == ["auto", "local"] and page.get_by_role("radio", name=re.compile("auto", re.I)).get_attribute("aria-checked") == "true", str(offered2))
+    page.unroute("**/v1/board/capabilities")
+    page.reload(wait_until="domcontentloaded"); page.wait_for_timeout(3000)
+
     # ---------------------------------------------------------------- activity, alerts, install, preview
     view(page, "Board")
     page.wait_for_timeout(2500)

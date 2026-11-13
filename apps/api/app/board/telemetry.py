@@ -40,8 +40,6 @@ class BoardTelemetry:
         mem_pct = round((used_mb / total_mb) * 100, 1)
 
         board_name = "NVIDIA Jetson Nano Edge Node" if (self.is_jetson and self.is_nano) else ("NVIDIA Jetson Orin Edge Node" if self.is_jetson else "NearDesk Edge Host")
-        if os.path.exists("/.dockerenv"):
-            board_name += " (emulator)"
 
         return {
             "timestamp": time.time(),
