@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="100%" height="100%">
+  <!-- Top-Left Hardware Enclave Bracket (45deg Chamfered) -->
+  <polygon points="88,424 88,200 200,88 424,88 424,142 222,142 142,222 142,424" fill="#F2F4F8"/>
+  
+  <!-- Bottom-Right Hardware Enclave Bracket (45deg Chamfered) -->
+  <polygon points="936,600 936,824 824,936 600,936 600,882 802,882 882,802 882,600" fill="#F2F4F8"/>
+
+  <!-- Architectural 'N' Ribbon (Left Pillar & Diagonal Stencil) -->
+  <polygon points="212,288 252,248 336,248 596,654 596,776 484,776 312,508 312,776 212,776" fill="#F2F4F8"/>
+
+  <!-- Architectural 'N' Ribbon (Right Upper Stem) -->
+  <polygon points="496,248 596,248 596,588 496,432" fill="#F2F4F8"/>
+
+  <!-- Full-Height Chamfered 'D' (Desk) Arch -->
+  <polygon points="626,248 704,248 812,356 812,668 704,776 626,776 626,680 668,680 716,632 716,392 668,344 626,344" fill="#F2F4F8"/>
+
+  <!-- Sovereign AI Edge Node Core / Console Pin -->
+  <polygon points="626,476 678,476 678,548 626,548" fill="#F2F4F8"/>
+</svg>
