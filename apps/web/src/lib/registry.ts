@@ -12,6 +12,7 @@
  * over. It never decides who owns what.
  */
 
+import { DEFAULT_NETWORK } from "./rpc";
 import { decodeSignature, verifyNearSignature } from "./nep413";
 
 export interface RegistryProposal {
@@ -79,7 +80,7 @@ export async function signDeclarationWithWallet(params: {
     const { MeteorWallet } = await import("@meteorwallet/sdk");
     const { BrowserLocalStorageKeyStore } = await import("@near-js/keystores-browser");
     const keyStore = new BrowserLocalStorageKeyStore(window.localStorage, "_meteor_wallet");
-    sdkWallet = new MeteorWallet({ networkId: "testnet", keyStore: keyStore as any });
+    sdkWallet = new MeteorWallet({ networkId: DEFAULT_NETWORK, keyStore: keyStore as any });
   } catch (err) {
     console.warn("MeteorWallet SDK not available, using the injected extension:", err);
   }

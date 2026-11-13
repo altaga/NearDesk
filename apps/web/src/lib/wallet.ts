@@ -1,7 +1,7 @@
 "use client";
 
 import { p2pClient } from "./webrtc";
-import { rpcCall } from "./rpc";
+import { DEFAULT_NETWORK, rpcCall } from "./rpc";
 import { verifyNearSignature } from "./nep413";
 
 export type WalletProvider = "operator_node" | "private_key" | "mynearwallet" | "meteor" | "injected";
@@ -197,7 +197,7 @@ export function disconnectAndRedirectToLogin(): void {
 
 export async function queryNearAccountBalance(
   accountId: string,
-  network: "testnet" | "mainnet" = "testnet"
+  network: "testnet" | "mainnet" = DEFAULT_NETWORK
 ): Promise<{ exists: boolean; balance_near: number }> {
   try {
     const data = await rpcCall(network, {
@@ -557,7 +557,7 @@ async function signChallengeWithWallet(
  * being alive.
  */
 export async function authenticateWithMeteor(
-  network: "testnet" | "mainnet" = "testnet"
+  network: "testnet" | "mainnet" = DEFAULT_NETWORK
 ): Promise<WalletSession> {
   if (typeof window === "undefined") {
     throw new Error("Window environment not available");
