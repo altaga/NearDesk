@@ -13,7 +13,7 @@ from app.memory.manager import memory_manager
 
 logger = logging.getLogger("neardesk.engine")
 
-MAX_TOOL_STEPS = 4
+MAX_TOOL_STEPS = 6
 
 SYSTEM_PROMPT = """You are Nova, the sovereign autonomous operator for NearDesk.
 You run on an edge-native node (NVIDIA Jetson) integrated with NEAR Protocol.

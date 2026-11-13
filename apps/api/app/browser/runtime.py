@@ -39,6 +39,8 @@ class BrowserRuntime:
                 screenshot_filename = f"snap_{int(time.time())}.png"
                 target_path = ARTIFACTS_DIR / screenshot_filename
                 
+                text_excerpt = ""
+                rendered = False
                 try:
                     from playwright.async_api import async_playwright
                     async with async_playwright() as p:
@@ -46,24 +48,43 @@ class BrowserRuntime:
                         page = await browser.new_page(viewport={"width": 1280, "height": 720})
                         await page.goto(url, timeout=10000)
                         self.page_title = await page.title()
+                        text_excerpt = (await page.inner_text("body"))[:3000]
                         await page.screenshot(path=str(target_path))
                         await browser.close()
                     self.last_screenshot_path = str(target_path)
+                    rendered = True
+                except ImportError:
+                    # No Chromium on this board (the emulator): fetch the page over HTTP and say so.
+                    import re
+                    import httpx
+                    try:
+                        async with httpx.AsyncClient(timeout=10.0, follow_redirects=True) as client:
+                            res = await client.get(url, headers={"user-agent": "NearDesk-board/1"})
+                        html = res.text[:200_000]
+                        m = re.search(r"<title[^>]*>(.*?)</title>", html, re.I | re.S)
+                        self.page_title = (m.group(1).strip() if m else url)
+                        body = re.sub(r"<(script|style)[^>]*>.*?</(?:script|style)>", " ", html, flags=re.I | re.S)
+                        text_excerpt = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", body)).strip()[:3000]
+                    except Exception as fe:
+                        self.status = "idle"
+                        return {"ok": False, "error": f"Could not open {url}: {fe}"}
+                    self.last_screenshot_path = None
                 except Exception as pe:
-                    # Emulated capture fallback
-                    self.page_title = f"Document: {url}"
-                    self.last_screenshot_path = str(target_path)
-                    # Write 1x1 transparent png if needed
-                    target_path.write_bytes(b"")
+                    self.status = "idle"
+                    return {"ok": False, "error": f"Browser could not open {url}: {pe}"}
 
                 self.status = "idle"
-                return {
+                result = {
                     "ok": True,
                     "action": action,
                     "url": self.active_url,
                     "title": self.page_title,
-                    "screenshot": screenshot_filename
+                    "text": text_excerpt,
+                    "rendered": rendered,
                 }
+                if rendered:
+                    result["screenshot"] = screenshot_filename
+                return result
 
             elif action == "screenshot":
                 return {

@@ -79,6 +79,7 @@ class ApprovalManager:
                         import subprocess
                         import os
                         from app.vault.service import export_env_map, redact_secrets
+                        from app.edge.files import DESK_ROOT
                         env = os.environ.copy()
                         env.update(export_env_map())
                         res = subprocess.run(
@@ -87,7 +88,8 @@ class ApprovalManager:
                             capture_output=True,
                             text=True,
                             timeout=30,
-                            env=env
+                            env=env,
+                            cwd=str(DESK_ROOT),  # the workspace, where the agent's files are
                         )
                         raw_out = (res.stdout or "") + (res.stderr or "")
                         redacted_out = redact_secrets(raw_out)[:4000]

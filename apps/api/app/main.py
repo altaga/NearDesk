@@ -2,6 +2,7 @@ import asyncio
 from fastapi import FastAPI, HTTPException, Header, Body, Request, Response, Query, WebSocket, WebSocketDisconnect, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from app.near_ai.cloud import cloud_gateway
+from app.chat.desk_tools import request_swap_approval
 from pydantic import BaseModel
 from typing import List, Dict, Any, Optional, Literal
 import json
@@ -358,39 +359,11 @@ async def intent_quote(req: IntentQuoteRequest, session: Dict[str, Any] = Depend
 async def intent_prepare(req: IntentPrepareRequest, session: Dict[str, Any] = Depends(require_session)):
     """Prepare a cross-chain swap intent and put it behind the operator gate."""
     try:
-        intent = await near_intents.prepare_swap_intent(
-            asset_in=req.asset_in,
-            asset_out=req.asset_out,
-            amount_in=req.amount_in,
-            recipient_account=req.recipient or "",
-            slippage_tolerance_bps=req.slippage_bps
+        return await request_swap_approval(
+            req.asset_in, req.asset_out, req.amount_in, req.recipient or "", req.slippage_bps, session.get("sub")
         )
     except IntentsError as exc:
         raise HTTPException(status_code=502, detail=str(exc))
-
-    approval = approval_manager.create_request(
-        action_type="intent_swap",
-        title=f"1Click swap: {intent['amount_in']} {intent['asset_in']} -> {intent['asset_out']}",
-        description=intent["description"],
-        payload={
-            "asset_in": intent["asset_in"],
-            "asset_out": intent["asset_out"],
-            "amount_in": intent["amount_in"],
-            "expected_out": intent["expected_out"],
-            "min_amount_out": intent["min_amount_out"],
-            "recipient": intent["recipient"],
-            "quote_id": intent["quote_id"],
-            "quote": intent["quote"],
-            "requested_by": session.get("sub")
-        },
-        risk_level="high"
-    )
-    return {
-        "requires_approval": True,
-        "approval_id": approval.id,
-        "status": "pending_operator_approval",
-        "intent": intent
-    }
 
 @app.get("/v1/near/account")
 async def get_near_account():

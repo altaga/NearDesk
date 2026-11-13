@@ -11,7 +11,7 @@ def resolve_path(relative_path: str = ".") -> Path:
         return DESK_ROOT
     target = (DESK_ROOT / cleaned).resolve()
     # Prevent directory traversal
-    if not str(target).startswith(str(DESK_ROOT)):
+    if target != DESK_ROOT and DESK_ROOT not in target.parents:
         return DESK_ROOT
     return target
 

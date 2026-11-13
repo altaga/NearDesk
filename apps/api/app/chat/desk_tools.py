@@ -8,6 +8,36 @@ from app.near_chain.mpc import chain_signatures
 from app.near_intents.swap import near_intents, IntentsError
 from app.guardrails.approval import approval_manager
 from app.board.telemetry import telemetry_collector
+from app.edge.files import list_files as fs_list, read_file as fs_read, write_file as fs_write
+from app.browser.runtime import browser_runtime
+from app.jobs.manager import jobs_manager
+from app.vault import service as vault_service
+
+
+async def request_swap_approval(asset_in: str, asset_out: str, amount_in: str, recipient: str, slippage_bps: int, requested_by: str) -> Dict[str, Any]:
+    """Quote a swap and put it behind the operator gate. Shared by the HTTP route and the agent tool."""
+    if recipient.lower().endswith(".testnet"):
+        raise IntentsError("NEAR Intents settles on mainnet: a .testnet account cannot receive a swap. Give a mainnet recipient or leave it empty.")
+    intent = await near_intents.prepare_swap_intent(
+        asset_in=asset_in, asset_out=asset_out, amount_in=amount_in,
+        recipient_account=recipient, slippage_tolerance_bps=slippage_bps,
+    )
+    approval = approval_manager.create_request(
+        action_type="intent_swap",
+        title=f"1Click swap: {intent['amount_in']} {intent['asset_in']} -> {intent['asset_out']}",
+        description=intent["description"],
+        payload={
+            "asset_in": intent["asset_in"], "asset_out": intent["asset_out"], "amount_in": intent["amount_in"],
+            "expected_out": intent["expected_out"], "min_amount_out": intent["min_amount_out"],
+            "recipient": intent["recipient"], "quote_id": intent["quote_id"], "quote": intent["quote"],
+            "requested_by": requested_by,
+        },
+        risk_level="high",
+    )
+    return {
+        "requires_approval": True, "request_id": approval.id, "approval_id": approval.id,
+        "status": "pending_operator_approval", "intent": intent,
+    }
 
 # Tool Definitions (JSON Schema for OpenAI / NEAR AI Cloud function calling)
 TOOL_DEFINITIONS = [
@@ -129,6 +159,31 @@ TOOL_DEFINITIONS = [
     }
 ]
 
+def _fn(name, description, properties=None, required=None):
+    params = {"type": "object", "properties": properties or {}}
+    if required:
+        params["required"] = required
+    return {"type": "function", "function": {"name": name, "description": description, "parameters": params}}
+
+
+TOOL_DEFINITIONS += [
+    _fn("list_files", "List a directory inside the board workspace (relative path, default '.').",
+        {"path": {"type": "string", "description": "Relative directory"}}),
+    _fn("write_file", "Create or overwrite a text file in the board workspace (relative path). Use it to write code, scripts and notes; run them afterwards with execute_command.",
+        {"path": {"type": "string", "description": "Relative file path"}, "content": {"type": "string", "description": "Full file content"}},
+        ["path", "content"]),
+    _fn("browser_open", "Open a URL in the board's headless Chromium and return the page title and text excerpt.",
+        {"url": {"type": "string", "description": "http(s) URL"}}, ["url"]),
+    _fn("near_swap_prepare", "Prepare a cross-chain swap through NEAR Intents (1Click). Nothing moves until the operator approves it in the Approval Gate.",
+        {"asset_in": {"type": "string"}, "asset_out": {"type": "string"}, "amount_in": {"type": "string"},
+         "recipient": {"type": "string", "description": "Destination address/account on the output chain"}},
+        ["asset_in", "asset_out", "amount_in"]),
+    _fn("list_jobs", "List the background jobs running on the board."),
+    _fn("enqueue_job", "Start a durable background job/agent on the board.",
+        {"name": {"type": "string"}, "kind": {"type": "string", "enum": ["agent", "daemon", "task"]}, "details": {"type": "string"}}, ["name"]),
+    _fn("list_vault_secrets", "List the NAMES of secrets in the board vault (never values). Commands can use them as environment variables."),
+]
+
 async def dispatch_tool(name: str, arguments: Dict[str, Any], session_token: Optional[str] = None) -> Dict[str, Any]:
     """Execute tool call or route through approval gate."""
     
@@ -159,15 +214,40 @@ async def dispatch_tool(name: str, arguments: Dict[str, Any], session_token: Opt
         return telemetry_collector.get_metrics()
 
     elif name == "read_file":
-        path_str = arguments.get("path", "")
-        p = Path(path_str)
-        if not p.exists():
-            return {"error": f"File not found: {path_str}"}
+        res = fs_read(arguments.get("path", ""))
+        if not res.get("ok"):
+            return {"error": res.get("error", "File not found")}
+        return {"path": res["path"], "content": res["content"][:4000], "truncated": res.get("truncated") or len(res["content"]) > 4000}
+
+    elif name == "list_files":
+        return fs_list(arguments.get("path", "."))
+
+    elif name == "write_file":
+        return fs_write(arguments.get("path", ""), arguments.get("content", ""))
+
+    elif name == "browser_open":
+        url = str(arguments.get("url", ""))
+        if not url.startswith(("http://", "https://")):
+            return {"error": "Only http(s) URLs can be opened."}
+        return await browser_runtime.execute_action(action="navigate", url=url, selector=None, text=None)
+
+    elif name == "near_swap_prepare":
         try:
-            content = p.read_text(encoding="utf-8", errors="replace")[:4000]
-            return {"path": path_str, "content": content}
-        except Exception as e:
-            return {"error": str(e)}
+            return await request_swap_approval(
+                arguments.get("asset_in", ""), arguments.get("asset_out", ""), str(arguments.get("amount_in", "")),
+                arguments.get("recipient") or "", 100, "agent",
+            )
+        except IntentsError as exc:
+            return {"ok": False, "error": str(exc)}
+
+    elif name == "list_jobs":
+        return {"jobs": jobs_manager.list_jobs()}
+
+    elif name == "enqueue_job":
+        return jobs_manager.enqueue_job(arguments.get("name", "job"), arguments.get("kind", "task"), arguments.get("details", ""))
+
+    elif name == "list_vault_secrets":
+        return {"secrets": [s["name"] if isinstance(s, dict) else s for s in vault_service.list_secrets()]}
 
     elif name == "execute_command":
         cmd = arguments.get("command", "")
