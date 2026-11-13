@@ -102,6 +102,7 @@ class IntentQuoteRequest(BaseModel):
     asset_out: str
     amount_in: str
     slippage_bps: int = 50
+    recipient: Optional[str] = None
 
 class IntentPrepareRequest(BaseModel):
     asset_in: str
@@ -455,7 +456,8 @@ async def intent_quote(req: IntentQuoteRequest, session: Dict[str, Any] = Depend
             asset_in=req.asset_in,
             asset_out=req.asset_out,
             amount_in=req.amount_in,
-            slippage_tolerance_bps=req.slippage_bps
+            slippage_tolerance_bps=req.slippage_bps,
+            recipient=req.recipient or None,
         )
     except IntentsError as exc:
         # The solver network is the only source of prices: no simulated quote.

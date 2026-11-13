@@ -174,7 +174,7 @@ TOOL_DEFINITIONS = [
         "type": "function",
         "function": {
             "name": "near_intent_quote",
-            "description": "Fetch a cross-chain swap quote from the NEAR Intents solver network (1Click swaps).",
+            "description": "Fetch a cross-chain swap quote from the NEAR Intents solver network (1Click swaps). Nothing moves. Name an asset on a specific chain as SYMBOL@chain (USDC@eth, SOL@sol, BTC@btc). Give the recipient (an address on the destination chain) when the destination is not NEAR.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -189,6 +189,10 @@ TOOL_DEFINITIONS = [
                     "amount_in": {
                         "type": "string",
                         "description": "Input amount (e.g. '1.5')"
+                    },
+                    "recipient": {
+                        "type": "string",
+                        "description": "Address that receives the output on the destination chain (e.g. a 0x address for Ethereum)"
                     }
                 },
                 "required": ["asset_in", "asset_out", "amount_in"]
@@ -283,7 +287,7 @@ TOOL_DEFINITIONS += [
         {"url": {"type": "string", "description": "http(s) URL"}}, ["url"]),
     _fn("browser_act", "Interact with the page open in the board's browser: click (CSS selector or text=Label), type (selector + text), press (a key, e.g. Enter), scroll (pixels), back, read (current page text). Needs Chromium on the board; says so when it is not installed.",
         {"action": {"type": "string", "enum": ["click", "type", "press", "scroll", "back", "read"]}, "selector": {"type": "string"}, "text": {"type": "string"}}, ["action"]),
-    _fn("near_swap_prepare", "Prepare a cross-chain swap through NEAR Intents (1Click). Nothing moves until the operator approves it in the Approval Gate.",
+    _fn("near_swap_prepare", "Prepare a cross-chain swap through NEAR Intents (1Click). Nothing moves until the operator approves it in the Approval Gate. Name an asset on a specific chain as SYMBOL@chain (USDC@eth for USDC on Ethereum, SOL@sol, BTC@btc, USDC@near); a bare symbol picks its main chain. The recipient must be an address on the DESTINATION chain (a 0x address for Ethereum). The source asset must be a NEAR token the board wallet holds (NEAR means wNEAR).",
         {"asset_in": {"type": "string"}, "asset_out": {"type": "string"}, "amount_in": {"type": "string"},
          "recipient": {"type": "string", "description": "Destination address/account on the output chain"}},
         ["asset_in", "asset_out", "amount_in"]),
@@ -312,7 +316,7 @@ async def dispatch_tool(name: str, arguments: Dict[str, Any], session_token: Opt
         asset_out = arguments.get("asset_out", "NEAR")
         amount_in = arguments.get("amount_in", "1")
         try:
-            return await near_intents.get_quote(asset_in, asset_out, amount_in)
+            return await near_intents.get_quote(asset_in, asset_out, amount_in, recipient=arguments.get("recipient") or None)
         except IntentsError as exc:
             return {"ok": False, "error": str(exc)}
 
