@@ -15,8 +15,8 @@ NEARAI_BASE_URL = "https://cloud-api.near.ai/v1"
 DESK_CEILING_USD = "10"
 # The model behind each tier. Boards choose a tier, never a model.
 TIER_LIGHT = "Qwen/Qwen3.8-27B"
-TIER_SMART = "deepseek/deepseek-v4.1-flash"
-TIER_HEAVY = "anthropic/claude-sonnet-5-5"
+TIER_SMART = "deepseek-ai/DeepSeek-V4.1-Flash-1017"
+TIER_HEAVY = "z-ai/glm-5.3-flash"
 
 [[d1_databases]]
 binding = "DB"

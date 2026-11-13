@@ -4,8 +4,8 @@ type Price = { input_per_m: number; output_per_m: number };
 
 const PRICES: Record<string, Price> = {
   "qwen/qwen3.8-27b": { input_per_m: 0.04, output_per_m: 1.35 },
-  "deepseek/deepseek-v4.1-flash": { input_per_m: 0.3, output_per_m: 1.2 },
-  "anthropic/claude-sonnet-5-5": { input_per_m: 2.0, output_per_m: 10.0 },
+  "deepseek-ai/deepseek-v4.1-flash-1017": { input_per_m: 0.3, output_per_m: 1.2 },
+  "z-ai/glm-5.3-flash": { input_per_m: 0.08, output_per_m: 0.5 },
 };
 
 /** Unknown models are priced like the most expensive tier, never as free. */
