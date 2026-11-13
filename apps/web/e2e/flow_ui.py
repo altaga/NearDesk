@@ -90,7 +90,18 @@ with sync_playwright() as p:
     view(page, "Machine")
     page.get_by_text("README.md").first.click()
     page.wait_for_timeout(1500)
-    R.check("files-ui", "open a file from the board's workspace", "NearDesk" in text(page) and "Edge Station" in text(page), "README content visible")
+    R.check("files-ui", "open a file from the board's workspace", "NearDesk" in page.get_by_label("File content").input_value(), "README content visible in the editor")
+    # create, edit and save a file from the UI; it must really exist on the board afterwards
+    fname = f"ui-{secrets.token_hex(3)}.py"
+    page.get_by_label("New file name").fill(fname)
+    page.get_by_label("New file name").press("Enter")
+    page.wait_for_timeout(2500)
+    editor = page.get_by_label("File content")
+    editor.fill("print('saved from the desk')")
+    page.get_by_role("button", name=re.compile(r"^Save$")).click()
+    page.wait_for_timeout(2500)
+    on_board = api(BOARD, "GET", f"/v1/edge/files/read?path={fname}", sess["token"])[1].get("content", "")
+    R.check("files-ui", "create + edit + save a file from the desk; it is on the board's disk", "saved from the desk" in on_board, on_board[:40])
     page.get_by_role("button", name="Terminal").first.click()
     page.wait_for_timeout(1200)
     shot(page, "ui_terminal")
@@ -115,6 +126,14 @@ with sync_playwright() as p:
     # ---------------------------------------------------------------- NEAR hub
     view(page, "NEAR Hub")
     R.check("near-ui", "derived multi-chain address is shown (Chain Signatures)", bool(re.search(r"0x[0-9a-f]{40}", text(page))))
+    page.get_by_role("button", name="Board Wallet").click()
+    try:
+        page.get_by_test_id("board-wallet-address").wait_for(timeout=15000)
+    except Exception:
+        pass
+    addr = page.get_by_test_id("board-wallet-address").inner_text() if page.get_by_test_id("board-wallet-address").count() else ""
+    R.check("wallet-ui", "the board wallet card shows the board's own address (64 hex) and balance", bool(re.fullmatch(r"[0-9a-f]{64}", addr.strip())) and "NEAR" in text(page), addr[:14])
+    shot(page, "ui_wallet")
     page.get_by_role("button", name="Audit Trail").click(); page.wait_for_timeout(2000)
     R.check("audit-ui", "audit trail lists approved actions with an on-chain proof", "nearblocks" in page.content().lower() or "tx" in text(page).lower(), "")
     shot(page, "ui_audit")

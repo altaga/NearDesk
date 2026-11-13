@@ -684,6 +684,26 @@ export async function saveFileContent(path: string, content: string): Promise<bo
   }
 }
 
+export interface BoardWallet {
+  account_id: string;
+  did: string;
+  network: string;
+  exists: boolean;
+  near_balance: number;
+  swap_max_usd: number;
+  explorer_url: string;
+}
+
+/** The board's own mainnet wallet (fund it here; every swap it signs still needs the operator's approval). */
+export async function fetchBoardWallet(): Promise<BoardWallet | null> {
+  try {
+    const res = await authedFetch(`${API_BASE}/near/wallet`, { cache: "no-store" });
+    return res.ok ? await res.json() : null;
+  } catch {
+    return null;
+  }
+}
+
 // -------------------------------------------------------------
 // Board Telemetry & Processes
 // -------------------------------------------------------------

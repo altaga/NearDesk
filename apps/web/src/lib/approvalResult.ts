@@ -33,5 +33,8 @@ export function approvalOutcomeText(req: ApprovalRequest): string {
     const head = `Ran on the board: ${what} (exit ${o.exitCode ?? "?"})`;
     return o.output ? `${head}\n\n${o.output}` : head;
   }
-  return o.output ? `${req.title}: ${o.output}` : `${req.title}: approved.`;
+  const link = String((req.payload?.execution_result as { explorer_url?: string } | undefined)?.explorer_url || "");
+  const base = o.output ? `${req.title}: ${o.output}` : `${req.title}: approved.`;
+  return link ? `${base}
+${link}` : base;
 }

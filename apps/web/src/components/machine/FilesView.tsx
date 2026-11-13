@@ -1,8 +1,8 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { Folder, FileText, ChevronRight, CornerLeftUp, RefreshCw, FileCode, HardDrive } from "lucide-react";
-import { fetchFiles, fetchFileContent } from "../../lib/api";
+import { Folder, FileText, FilePlus, Save, CornerLeftUp, RefreshCw, FileCode, HardDrive } from "lucide-react";
+import { fetchFiles, fetchFileContent, saveFileContent } from "../../lib/api";
 import { FileListing, FileContent } from "../../lib/types";
 
 export const FilesView: React.FC = () => {
@@ -11,6 +11,48 @@ export const FilesView: React.FC = () => {
   const [selectedFile, setSelectedFile] = useState<FileContent | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
   const [fileLoading, setFileLoading] = useState<boolean>(false);
+  const [draft, setDraft] = useState<string>("");
+  const [status, setStatus] = useState<string>("");
+  const [newName, setNewName] = useState<string>("");
+
+  const joinPath = (dir: string, name: string) => (dir === "." || !dir ? name : `${dir}/${name}`);
+  const dirty = !!selectedFile && draft !== selectedFile.content;
+  // A file cut at 256KB must not be saved back: it would overwrite the rest of it.
+  const editable = !!selectedFile && !selectedFile.truncated;
+
+  const save = async () => {
+    if (!selectedFile || !editable) return;
+    setStatus("Saving...");
+    const ok = await saveFileContent(selectedFile.path, draft);
+    if (ok) {
+      setSelectedFile({ ...selectedFile, content: draft, size: new Blob([draft]).size });
+      setStatus("Saved on the board.");
+    } else {
+      setStatus("The board did not save the file.");
+    }
+  };
+
+  const createFile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const name = newName.trim();
+    if (!name || name.includes("/") || name.includes("..")) {
+      setStatus("Use a plain file name (no folders or '..').");
+      return;
+    }
+    const path = joinPath(currentPath, name);
+    if (!(await saveFileContent(path, ""))) {
+      setStatus("The board did not create the file.");
+      return;
+    }
+    setNewName("");
+    await loadDirectory(currentPath);
+    const created = await fetchFileContent(path);
+    if (created && created.ok) {
+      setSelectedFile(created);
+      setDraft(created.content);
+      setStatus(`Created ${name}.`);
+    }
+  };
 
   const loadDirectory = async (path: string) => {
     setLoading(true);
@@ -37,6 +79,8 @@ export const FilesView: React.FC = () => {
       const content = await fetchFileContent(filePath);
       if (content && content.ok) {
         setSelectedFile(content);
+        setDraft(content.content);
+        setStatus("");
       }
       setFileLoading(false);
     }
@@ -87,6 +131,19 @@ export const FilesView: React.FC = () => {
           </div>
         </div>
 
+        <form onSubmit={createFile} className="flex items-center gap-1.5">
+          <input
+            value={newName}
+            onChange={(e) => setNewName(e.target.value)}
+            placeholder="new-file.py"
+            aria-label="New file name"
+            className="flex-1 bg-[#090A0D] border border-[#1E222A] rounded px-2 py-1 text-[11px] font-mono text-[#EDEDEF] focus:outline-none focus:border-[#00EC97]"
+          />
+          <button type="submit" title="Create file in this folder" className="p-1.5 text-[#7E8492] hover:text-[#00EC97] bg-[#14171E] rounded border border-[#1E222A]">
+            <FilePlus className="w-3.5 h-3.5" />
+          </button>
+        </form>
+
         {/* Entries List */}
         <div className="flex-1 overflow-y-auto pr-0.5 flex flex-col gap-1 text-[11px] font-mono">
           {listing?.entries?.length === 0 ? (
@@ -129,12 +186,25 @@ export const FilesView: React.FC = () => {
             </span>
           </div>
           {selectedFile && (
-            <span className="text-[10px] text-[#6B7280]">
-              {formatSize(selectedFile.size)} {selectedFile.truncated ? "(Truncated at 256KB)" : ""}
-            </span>
+            <div className="flex items-center gap-2">
+              <span className="text-[10px] text-[#6B7280]">
+                {formatSize(selectedFile.size)} {selectedFile.truncated ? "(Truncated at 256KB: read only)" : ""}
+              </span>
+              {editable && (
+                <button
+                  onClick={save}
+                  disabled={!dirty}
+                  className="flex items-center gap-1 px-2 py-1 rounded border border-[#1E222A] text-[#EDEDEF] disabled:opacity-40 hover:border-[#00EC97]/40"
+                >
+                  <Save className="w-3 h-3" />
+                  <span>{dirty ? "Save" : "Saved"}</span>
+                </button>
+              )}
+            </div>
           )}
         </div>
 
+        {status && <div role="status" className="text-[10px] font-mono text-[#00EC97]">{status}</div>}
         <div className="flex-1 bg-[#090A0D] border border-[#1A1D24] rounded p-3 overflow-y-auto text-[11px] font-mono text-[#9CA3AF] leading-relaxed">
           {fileLoading ? (
             <div className="flex items-center justify-center h-full text-[#6B7280]">
@@ -142,9 +212,17 @@ export const FilesView: React.FC = () => {
               Reading file from board disk...
             </div>
           ) : selectedFile ? (
-            <pre className="whitespace-pre-wrap font-mono select-text">
-              {selectedFile.content}
-            </pre>
+            <textarea
+              aria-label="File content"
+              value={draft}
+              readOnly={!editable}
+              onChange={(e) => {
+                setDraft(e.target.value);
+                setStatus("");
+              }}
+              spellCheck={false}
+              className="w-full h-full min-h-[200px] bg-transparent resize-none outline-none whitespace-pre font-mono text-[11px] text-[#9CA3AF] leading-relaxed"
+            />
           ) : (
             <div className="flex flex-col items-center justify-center h-full text-center text-[#555C6E] gap-1">
               <Folder className="w-6 h-6 text-[#1E222A]" />
