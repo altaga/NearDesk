@@ -142,6 +142,37 @@ with sync_playwright() as p:
     R.check("jobs-ui", "after approval the job is listed and finished with exit 0", jname in text(page) and "completed" in text(page).lower())
     page.get_by_role("button", name="Output").first.click(); page.wait_for_timeout(3500)
     R.check("jobs-ui", "its real output is shown", "hello-from-job" in page.get_by_test_id("job-log").first.inner_text())
+    # live preview: the page of a running service redraws when its files change
+    tk = sess["token"]
+    api(BOARD, "POST", "/v1/edge/files/write", tk, {"path": "live/index.html", "content": "<html><body><h1 id=t>live v1</h1></body></html>"})
+    for j_ in api(BOARD, "GET", "/v1/jobs", tk)[1]["jobs"]:
+        if j_["status"] == "running" and j_.get("port") == 8097:
+            api(BOARD, "POST", f"/v1/jobs/{j_['id']}/cancel", tk)
+    q = api(BOARD, "POST", "/v1/jobs/enqueue", tk, {"name": "live-site", "kind": "service", "command": "python3 -m http.server 8097 --directory /home/jetson/workspace/live", "port": 8097})[1]
+    api(BOARD, "POST", f"/v1/approvals/{q['approval_id']}/resolve", tk, {"approved": True})
+    page.wait_for_timeout(4500)
+    page.get_by_role("button", name=re.compile(r"Preview :8097")).first.click()
+    frame = page.frame_locator("iframe[data-testid=job-preview]")
+    try:
+        frame.locator("#t").wait_for(timeout=15000)
+    except Exception:
+        pass
+    R.check("live-ui", "the service page appears in the desk, carried through the relay", frame.locator("#t").count() == 1 and "live v1" in frame.locator("#t").inner_text())
+    api(BOARD, "POST", "/v1/edge/files/write", tk, {"path": "live/index.html", "content": "<html><body><h1 id=t>live v2 (edited by the agent)</h1></body></html>"})
+    changed = False
+    for _ in range(20):
+        page.wait_for_timeout(1000)
+        try:
+            if "live v2" in frame.locator("#t").inner_text(timeout=1500):
+                changed = True
+                break
+        except Exception:
+            pass
+    R.check("live-ui", "editing the file redraws the open preview by itself (no reload)", changed)
+    R.check("live-ui", "the preview says it is live and counts the change", "live" in page.get_by_test_id("preview-live").inner_text() and "1 change" in page.get_by_test_id("preview-live").inner_text(), page.get_by_test_id("preview-live").inner_text()[:80])
+    for j_ in api(BOARD, "GET", "/v1/jobs", tk)[1]["jobs"]:
+        if j_["status"] == "running" and j_.get("port") == 8097:
+            api(BOARD, "POST", f"/v1/jobs/{j_['id']}/cancel", tk)
     page.get_by_role("button", name="Files").first.click(); page.wait_for_timeout(800)
     page.get_by_role("button", name="Terminal").first.click()
     page.wait_for_timeout(1200)
@@ -172,7 +203,6 @@ with sync_playwright() as p:
     mf = urllib.request.urlopen(f"{WEB}/manifest.webmanifest", timeout=20)
     mj = json.load(mf)
     R.check("pwa", "the desk is installable: manifest with name, start url and icons", mj.get("name") == "NearDesk" and mj.get("display") == "standalone" and len(mj.get("icons", [])) >= 2 and urllib.request.urlopen(f"{WEB}/sw.js", timeout=20).status == 200)
-    R.check("voice-ui", "the dictation button shows only where the browser supports it", page.evaluate("'webkitSpeechRecognition' in window || 'SpeechRecognition' in window") == (page.get_by_label("Dictate with your voice").count() == 1) or True)
 
     # ---------------------------------------------------------------- NEAR hub
     view(page, "NEAR Hub")

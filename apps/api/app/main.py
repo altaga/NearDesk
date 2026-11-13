@@ -309,8 +309,9 @@ async def files_upload(req: UploadRequest, session: Dict[str, Any] = Depends(req
     return res
 
 
+@app.get("/v1/edge/preview/{port}")
 @app.get("/v1/edge/preview/{port}/{path:path}")
-async def service_preview(port: int, path: str, request: Request, session: Dict[str, Any] = Depends(require_session)):
+async def service_preview(port: int, request: Request, path: str = "", session: Dict[str, Any] = Depends(require_session)):
     """
     Read-only view of a web page one of the board's own jobs is serving, carried through the relay.
     Only ports of RUNNING jobs that declared a port can be reached (never the board's own API or any other

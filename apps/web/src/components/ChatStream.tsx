@@ -1,8 +1,7 @@
 "use client";
 
 import React, { useState, useRef, useEffect } from "react";
-import { CornerDownLeft, ChevronDown, ChevronRight, Terminal, Sparkles, Plus, Trash2, MessageSquare, Mic, MicOff } from "lucide-react";
-import { dictationSupported, startDictation } from "../lib/dictation";
+import { CornerDownLeft, ChevronDown, ChevronRight, Terminal, Sparkles, Plus, Trash2, MessageSquare } from "lucide-react";
 import { ChatMessage } from "../lib/types";
 import {
   ChatTier,
@@ -66,39 +65,6 @@ export const ChatStream: React.FC<ChatStreamProps> = ({
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [progress, setProgress] = useState<string>("");
   const pollGen = useRef(0);
-  const [canDictate, setCanDictate] = useState(false);
-  const [listening, setListening] = useState(false);
-  const [voiceNote, setVoiceNote] = useState("");
-  const dictation = useRef<{ stop: () => void } | null>(null);
-  const baseText = useRef("");
-
-  useEffect(() => {
-    setCanDictate(dictationSupported());
-    return () => dictation.current?.stop();
-  }, []);
-
-  const toggleDictation = () => {
-    if (listening) {
-      dictation.current?.stop();
-      return;
-    }
-    baseText.current = input ? input.replace(/\s+$/, "") + " " : "";
-    setVoiceNote("");
-    const handle = startDictation({
-      onText: (finalText, interim) => setInput((baseText.current + finalText + interim).replace(/\s+/g, " ")),
-      onEnd: (error) => {
-        setListening(false);
-        dictation.current = null;
-        if (error) setVoiceNote(error);
-      },
-    });
-    if (!handle) {
-      setVoiceNote("This browser cannot do speech recognition.");
-      return;
-    }
-    dictation.current = handle;
-    setListening(true);
-  };
   const [input, setInput] = useState<string>("");
   const [loading, setLoading] = useState<boolean>(false);
   const [tier, setTier] = useState<ChatTier>("light");
@@ -377,7 +343,6 @@ export const ChatStream: React.FC<ChatStreamProps> = ({
             </button>
           ))}
         </div>
-        {voiceNote && <div role="status" className="text-[10px] text-amber-300 mb-1">{voiceNote}</div>}
         <div className="relative flex items-center bg-[#101217] border border-[#1E222A] focus-within:border-[#00EC97]/50 rounded-lg p-2 transition-colors">
           <textarea
             value={input}
@@ -385,19 +350,8 @@ export const ChatStream: React.FC<ChatStreamProps> = ({
             onKeyDown={handleKeyDown}
             placeholder="Instruct Nova (e.g. 'Derive Solana address', 'Quote 2.5 SOL to NEAR')..."
             rows={1}
-            className="w-full bg-transparent text-xs text-[#EDEDEF] placeholder-[#505666] focus:outline-none resize-none font-sans pr-16"
+            className="w-full bg-transparent text-xs text-[#EDEDEF] placeholder-[#505666] focus:outline-none resize-none font-sans pr-10"
           />
-          {canDictate && (
-            <button
-              onClick={toggleDictation}
-              aria-label={listening ? "Stop dictation" : "Dictate with your voice"}
-              aria-pressed={listening}
-              title={listening ? "Listening: click to stop" : "Dictate (the browser's speech service transcribes the audio; NearDesk only gets the text you send)"}
-              className={`absolute right-9 p-1.5 rounded transition-colors ${listening ? "text-black bg-red-400 animate-pulse" : "text-[#7E8492] hover:text-[#00EC97]"}`}
-            >
-              {listening ? <MicOff className="w-3 h-3" /> : <Mic className="w-3 h-3" />}
-            </button>
-          )}
           <button
             onClick={() => handleSend()}
             disabled={!input.trim() || loading}

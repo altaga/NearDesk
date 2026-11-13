@@ -45,14 +45,41 @@ export const JobsPane: React.FC = () => {
   const [command, setCommand] = useState("");
   const [kind, setKind] = useState<"service" | "task">("task");
   const [topic, setTopic] = useState("");
-  const [preview, setPreview] = useState<{ jobId: string; html?: string; note?: string; error?: string } | null>(null);
+  const [preview, setPreview] = useState<{ jobId: string; port: number; html?: string; note?: string; error?: string; updates: number; at?: number } | null>(null);
 
-  const openPreview = async (job: JobItem) => {
-    if (!job.port) return;
-    setPreview({ jobId: job.id });
-    const r = await buildPreviewHtml(job.port);
-    setPreview("error" in r ? { jobId: job.id, error: r.error } : { jobId: job.id, html: r.html, note: r.note });
+  const openPreview = (job: JobItem) => {
+    if (job.port) setPreview({ jobId: job.id, port: job.port, updates: 0 });
   };
+
+  // Live: while a preview is open, look at the page every 2.5 s and redraw it the moment it changes
+  // (the agent edits a file and the page in front of you updates). Paused while the tab is hidden.
+  const livePort = preview?.port;
+  const liveJob = preview?.jobId;
+  useEffect(() => {
+    if (!livePort || !liveJob) return;
+    let alive = true;
+    let last = "";
+    const tick = async () => {
+      if (!alive || document.hidden) return;
+      const r = await buildPreviewHtml(livePort);
+      if (!alive) return;
+      if ("error" in r) {
+        setPreview((p) => (p && p.jobId === liveJob ? { ...p, error: r.error, html: undefined } : p));
+        return;
+      }
+      if (r.html !== last) {
+        const first = last === "";
+        last = r.html;
+        setPreview((p) => (p && p.jobId === liveJob ? { ...p, html: r.html, note: r.note, error: undefined, updates: first ? 0 : p.updates + 1, at: Date.now() } : p));
+      }
+    };
+    tick();
+    const t = setInterval(tick, 2500);
+    return () => {
+      alive = false;
+      clearInterval(t);
+    };
+  }, [livePort, liveJob]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -213,7 +240,9 @@ export const JobsPane: React.FC = () => {
                   <>
                     <iframe data-testid="job-preview" title={`Preview of ${job.name}`} sandbox="allow-scripts" srcDoc={preview.html} className="w-full h-72 bg-white rounded border border-[#1E222A]" />
                     <div className="flex justify-between text-[10px] text-[#555C6E]">
-                      <span>Static preview: {preview.note}. Pages that call the board at run time may not fully work.</span>
+                      <span data-testid="preview-live">
+                        <span className="text-[#00EC97]">● live</span> · redraws when the page changes ({preview.updates} change{preview.updates === 1 ? "" : "s"} seen{preview.at ? `, last ${new Date(preview.at).toLocaleTimeString()}` : ""}) · {preview.note}. Pages that call the board at run time may not fully work.
+                      </span>
                       <button onClick={() => setPreview(null)} className="hover:text-[#EDEDEF]">Close</button>
                     </div>
                   </>
