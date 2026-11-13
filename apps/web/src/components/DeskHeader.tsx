@@ -134,9 +134,11 @@ export const DeskHeader: React.FC<DeskHeaderProps> = ({
           {telemetry?.board_type || "Edge Station"}
         </span>
 
-        <span className="text-[10px] font-mono uppercase text-[#00EC97]/80 bg-[#00EC97]/8 border border-[#00EC97]/20 px-1.5 py-0.2 rounded-sm ml-1">
-          {activeNetwork}
-        </span>
+        {activeNetwork === "mainnet" && (
+          <span className="text-[10px] font-mono uppercase text-[#00EC97]/80 bg-[#00EC97]/8 border border-[#00EC97]/20 px-1.5 py-0.2 rounded-sm ml-1">
+            {activeNetwork}
+          </span>
+        )}
 
         {/* WebRTC Direct P2P Status Pill */}
         <button

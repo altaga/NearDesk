@@ -87,7 +87,7 @@ export default function PresentationPage() {
               <span className="text-[11px] tracking-tight text-[#7E8492]">WebRTC P2P</span>
               <span className="h-3 w-px bg-[#232833]" />
               <span className="text-[11px] font-medium tracking-tight text-[#00EC97]">
-                NEAR Testnet
+                NEAR Protocol
               </span>
             </div>
           </div>

@@ -24,7 +24,7 @@ export const AgentFencingCard: React.FC = () => {
           <ShieldCheck className="w-3.5 h-3.5 text-[#00EC97]" />
           <h2 className="text-[11px] font-semibold uppercase tracking-wider text-[#EDEDEF]">Account Access Keys (on chain)</h2>
         </div>
-        <span className="text-[10px] font-mono text-[#7E8492]">{report?.network ?? "..."}</span>
+        <span className="text-[10px] font-mono text-[#7E8492]">{report?.network === "mainnet" ? "mainnet" : ""}</span>
       </div>
 
       <p className="text-[11px] text-[#7E8492] leading-relaxed">

@@ -106,7 +106,7 @@ export const WalletLoginModal: React.FC<WalletLoginModalProps> = ({
         {/* Modal Content */}
         <div className="p-5 flex flex-col gap-4">
           {/* Network Pill */}
-          <div className="flex items-center justify-between text-xs font-mono py-1 px-2.5 bg-[#101217] border border-[#1A1E26] rounded">
+          <div className="hidden items-center justify-between text-xs font-mono py-1 px-2.5 bg-[#101217] border border-[#1A1E26] rounded">
             <span className="text-[#6B7280]">Network</span>
             <div className="flex items-center gap-1">
               <button

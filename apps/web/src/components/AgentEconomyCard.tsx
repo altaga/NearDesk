@@ -58,7 +58,7 @@ export const AgentEconomyCard: React.FC = () => {
 
       {economy && (
         <div className="flex flex-col gap-1.5 text-[10px] font-mono" data-testid="economy-services">
-          <span className="text-[10px] uppercase tracking-wider text-[#525866]">Pay to this account on {economy.network}</span>
+          <span className="text-[10px] uppercase tracking-wider text-[#525866]">Pay to this account{economy.network === "mainnet" ? " on mainnet" : ""}</span>
           <code className="break-all bg-[#090A0D] border border-[#1A1D24] rounded px-2 py-1.5 text-[#EDEDEF] select-all">{economy.receiving_account}</code>
           {economy.active_services.map((svc) => (
             <div key={svc.key} className="flex items-center justify-between text-[#9CA3AF]">

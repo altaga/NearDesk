@@ -269,7 +269,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                 {account?.account_id || "No account connected"}
               </div>
               <div className="flex items-center justify-between text-[10px] text-[#7E8492] pt-1">
-                <span>Network: <span className="text-[#EDEDEF]">{account?.network ? account.network.toUpperCase() : "TESTNET"}</span></span>
+                <span>Network: <span className="text-[#EDEDEF]">{account?.network === "mainnet" ? "MAINNET" : "NEAR"}</span></span>
                 <span className="text-[#00EC97] flex items-center gap-1">
                   <Check className="w-3 h-3" /> Cryptographically Bound
                 </span>

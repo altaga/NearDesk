@@ -57,7 +57,7 @@ with sync_playwright() as p:
     # ---------------------------------------------------------------- header: live board data through the cloud
     t = text(page)
     R.check("header", "live telemetry from the board shows in the header", bool(re.search(r"CPU \d+%.*RAM [\d.]+ GB.*TEMP (\d+|—)", t)), re.search(r"CPU.*PWR [\d.]+W", t).group(0) if re.search(r"CPU.*PWR [\d.]+W", t) else t[:100])
-    R.check("header", "the header shows the testnet RPC (not mainnet) for a testnet session", "rpc.testnet.fastnear.com" in t, re.search(r"RPC \S+", t).group(0) if re.search(r"RPC \S+", t) else "")
+    R.check("header", "the header does not show a network label or RPC host (demo mode)", "rpc.testnet" not in t.lower() and "TESTNET" not in t)
 
     # ---------------------------------------------------------------- chat
     view(page, "Chat")
@@ -267,4 +267,7 @@ with sync_playwright() as p:
     browser.close()
 
 flow_onboarding.reset_board() if hasattr(flow_onboarding, "reset_board") else None
+import harness as _h
+if os.environ.get("SCAN_TESTNET"):
+    print("TESTNET LABELS SEEN:", sorted(_h.TESTNET_SEEN) or "none")
 sys.exit(0 if R.summary() else 1)

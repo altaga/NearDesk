@@ -50,7 +50,7 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({ telemetry, network =
       </div>
 
       <div className="hidden sm:flex items-center gap-2 text-[#565C6B]">
-        <span>RPC {primaryRpcHost(network)}</span>
+        {network === "mainnet" && <span>RPC {primaryRpcHost(network)}</span>}
         <span className="w-1 h-1 rounded-full bg-[#00EC97]/80" />
       </div>
     </div>

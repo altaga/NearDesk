@@ -104,7 +104,7 @@ export default function LoginPage() {
         </div>
 
         {/* Network selector */}
-        <div className="flex items-center p-0.5 bg-[#0E1015] border border-[#1A1D24] rounded text-[11px] font-mono">
+        <div className="hidden items-center p-0.5 bg-[#0E1015] border border-[#1A1D24] rounded text-[11px] font-mono">
           <button
             onClick={() => setNetwork("testnet")}
             className={`px-2.5 py-0.5 rounded transition-all ${

@@ -97,8 +97,17 @@ def shot(page, name: str) -> str:
     return str(path)
 
 
+TESTNET_SEEN = set()
+
+
 def text(page) -> str:
-    return re.sub(r"\s+", " ", page.inner_text("body"))
+    out = re.sub(r"\s+", " ", page.inner_text("body"))
+    if os.environ.get("SCAN_TESTNET"):
+        # account names such as alice.testnet are the person's own data; any OTHER mention is a label
+        for m in re.finditer(r"[^ ]{0,24} ?testnet[^ ]{0,12}", out, re.I):
+            if not re.search(r"\.testnet", m.group(0), re.I):
+                TESTNET_SEEN.add(m.group(0).strip())
+    return out
 
 
 def api(base: str, method: str, path: str, token: str, body=None, timeout: int = 60):

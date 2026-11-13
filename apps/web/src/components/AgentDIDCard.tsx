@@ -5,6 +5,13 @@ import { Fingerprint, Copy, Check, Search, Code, ShieldCheck, ArrowUpRight } fro
 import { fetchDIDDocument, fetchVerifiableCredential, resolveDIDOnChain, fetchDIDAnchor } from "../lib/api";
 import { W3CDIDDocument, VerifiableCredential , DIDAnchorCheck } from "../lib/types";
 
+// Shown without the redundant network field of the documents.
+const pretty = (o: unknown) =>
+  JSON.stringify(o, null, 2)
+    .split(String.fromCharCode(10))
+    .filter((l) => !/"network":\s*"testnet"/.test(l))
+    .join(String.fromCharCode(10));
+
 export const AgentDIDCard: React.FC = () => {
   const [didDoc, setDidDoc] = useState<W3CDIDDocument | null>(null);
   const [vc, setVc] = useState<VerifiableCredential | null>(null);
@@ -184,7 +191,7 @@ export const AgentDIDCard: React.FC = () => {
 
           <div className="bg-[#090A0D] border border-[#1A1D24] rounded p-2.5 text-[10px] font-mono text-[#9CA3AF] max-h-48 overflow-y-auto leading-relaxed">
             <pre className="whitespace-pre-wrap break-all">
-              {JSON.stringify(didDoc, null, 2)}
+              {pretty(didDoc)}
             </pre>
           </div>
         </div>
@@ -214,7 +221,7 @@ export const AgentDIDCard: React.FC = () => {
 
           <div className="bg-[#090A0D] border border-[#1A1D24] rounded p-2.5 text-[10px] font-mono text-[#7E8492] max-h-36 overflow-y-auto">
             <pre className="whitespace-pre-wrap break-all">
-              {JSON.stringify(vc, null, 2)}
+              {pretty(vc)}
             </pre>
           </div>
         </div>
@@ -247,7 +254,7 @@ export const AgentDIDCard: React.FC = () => {
                 <span className="text-[#6B7280]">{resolveResult.on_chain_keys_count} keys on-chain</span>
               </div>
               <pre className="text-[10px] text-[#7E8492] overflow-x-auto whitespace-pre-wrap break-all mt-1">
-                {JSON.stringify(resolveResult.did_document, null, 2)}
+                {pretty(resolveResult.did_document)}
               </pre>
             </div>
           )}
