@@ -57,6 +57,7 @@ class CloudGateway:
         messages: List[Dict[str, Any]],
         tools: Optional[List[Dict[str, Any]]] = None,
         temperature: float = 0.2,
+        max_tokens: Optional[int] = None,
     ) -> Dict[str, Any]:
         """Ask the cloud for a completion. Returns {"ok": True, "result", "metering", "account_budget", ...}."""
         if not self.base_url:
@@ -67,8 +68,10 @@ class CloudGateway:
         payload: Dict[str, Any] = {"tier": tier, "messages": messages, "temperature": temperature}
         if tools:
             payload["tools"] = tools
+        if max_tokens:
+            payload["max_tokens"] = max_tokens
         try:
-            async with httpx.AsyncClient(timeout=60.0) as client:
+            async with httpx.AsyncClient(timeout=100.0) as client:
                 res = await client.post(f"{self.base_url}/v1/gateway/chat", headers=self._headers(token), json=payload)
         except Exception as exc:
             logger.error(f"Cloud gateway unreachable: {exc}")

@@ -17,9 +17,10 @@ import httpx
 ENDPOINT = "https://html.duckduckgo.com/html/"
 UA = "Mozilla/5.0 (X11; Linux aarch64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36"
 CACHE_SECONDS = 300
-MIN_GAP_SECONDS = 1.0
+MIN_GAP_SECONDS = 3.0
+RETRY_DELAYS = (4.0, 9.0)  # DuckDuckGo answers HTTP 202 when it wants us to slow down
 COOLDOWN_AFTER_FAILURES = 3
-COOLDOWN_SECONDS = 60
+COOLDOWN_SECONDS = 45
 
 _cache: Dict[str, Any] = {}
 _last_call = 0.0
@@ -78,20 +79,31 @@ async def search(query: str, limit: int = 5) -> Dict[str, Any]:
 
         await asyncio.sleep(wait)
     _last_call = time.time()
-    try:
-        async with httpx.AsyncClient(timeout=12.0, follow_redirects=True, headers={"user-agent": UA}) as client:
-            res = await client.post(ENDPOINT, data={"q": query})
-        if res.status_code != 200:
-            raise RuntimeError(f"HTTP {res.status_code}")
-        results = parse_results(res.text, 10)
-        if not results and "anomaly" in res.text.lower():
-            raise RuntimeError("DuckDuckGo asked for a challenge (throttled)")
-    except Exception as exc:
+    results: List[Dict[str, str]] = []
+    last_error = "unknown"
+    for attempt in range(len(RETRY_DELAYS) + 1):
+        try:
+            async with httpx.AsyncClient(timeout=12.0, follow_redirects=True, headers={"user-agent": UA}) as client:
+                res = await client.post(ENDPOINT, data={"q": query})
+            if res.status_code == 200:
+                results = parse_results(res.text, 10)
+                if results:
+                    break
+                last_error = "no results (the page had none, or DuckDuckGo asked for a challenge)"
+            else:
+                last_error = f"HTTP {res.status_code} (DuckDuckGo is rate limiting this board)"
+        except Exception as exc:
+            last_error = str(exc)
+        if attempt < len(RETRY_DELAYS):
+            import asyncio
+
+            await asyncio.sleep(RETRY_DELAYS[attempt])
+    if not results:
         _failures += 1
         if _failures >= COOLDOWN_AFTER_FAILURES:
             _cooldown_until = time.time() + COOLDOWN_SECONDS
             _failures = 0
-        return {"ok": False, "error": f"Web search failed: {exc}"}
+        return {"ok": False, "error": f"Web search failed: {last_error}"}
     _failures = 0
     _cache[query] = (time.time(), results)
     return {"ok": True, "query": query, "cached": False, "results": results[:limit]}

@@ -54,7 +54,7 @@ async def _compress(owner: str, sid: str, token: Optional[str]) -> None:
             sessions.set_summary(sid, text, old[-1]["id"])
 
 
-def start(owner: str, sid: str, text: str, tier: Optional[str], token: Optional[str]) -> Dict[str, Any]:
+def start(owner: str, sid: str, text: str, tier: Optional[str], token: Optional[str], max_steps: int = 6) -> Dict[str, Any]:
     """Save the user message and launch the turn. Returns immediately."""
     now = time.time()
     for k in [k for k, v in _turns.items() if now - v["started"] > TURN_TTL_SECONDS]:
@@ -67,13 +67,13 @@ def start(owner: str, sid: str, text: str, tier: Optional[str], token: Optional[
     sessions.retitle_if_new(sid, text)
     turn = {"id": uuid.uuid4().hex[:12], "session": sid, "owner": owner, "state": "running", "events": [], "started": now, "result": None}
     _turns[turn["id"]] = turn
-    task = asyncio.create_task(_run(turn, text, tier, token))
+    task = asyncio.create_task(_run(turn, text, tier, token, max_steps))
     _tasks.add(task)  # keep a reference: a task nobody holds can be collected mid-run
     task.add_done_callback(_tasks.discard)
     return {"ok": True, "turn_id": turn["id"]}
 
 
-async def _run(turn: Dict[str, Any], text: str, tier: Optional[str], token: Optional[str]) -> None:
+async def _run(turn: Dict[str, Any], text: str, tier: Optional[str], token: Optional[str], max_steps: int = 6) -> None:
     sid, owner = turn["session"], turn["owner"]
     try:
         s = sessions.get(owner, sid)
@@ -94,6 +94,7 @@ async def _run(turn: Dict[str, Any], text: str, tier: Optional[str], token: Opti
             extra_system=extra,
             on_event=lambda kind, **d: _emit(turn, kind, **d),
             session_id=sid,
+            max_steps=max_steps,
         )
         turn["result"] = result
         if result.get("ok"):

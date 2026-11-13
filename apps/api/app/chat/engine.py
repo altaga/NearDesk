@@ -40,6 +40,7 @@ class ChatEngine:
         extra_system: str = "",
         on_event=None,
         session_id: Optional[str] = None,
+        max_steps: int = MAX_TOOL_STEPS,
     ) -> Dict[str, Any]:
         """Process incoming chat message using hybrid routing (Local vs NEAR AI Cloud)."""
         emit = on_event or (lambda *_a, **_k: None)
@@ -105,7 +106,7 @@ class ChatEngine:
 
         async def _call(t: str):
             return await cloud_gateway.chat(
-                session_token, t, full_messages, tools=TOOL_DEFINITIONS, temperature=0.2
+                session_token, t, full_messages, tools=TOOL_DEFINITIONS, temperature=0.2, max_tokens=4096
             )
 
         emit("thinking", tier=chosen_tier)
@@ -156,7 +157,7 @@ class ChatEngine:
             tool_calls = message_obj.get("tool_calls") or []
             if not tool_calls:
                 break
-            if steps >= MAX_TOOL_STEPS:
+            if steps >= max_steps:
                 stopped_for = "step_limit"
                 break
             steps += 1
@@ -165,12 +166,17 @@ class ChatEngine:
             for index, tc in enumerate(tool_calls):
                 fn_name = tc.get("function", {}).get("name")
                 args_raw = tc.get("function", {}).get("arguments", "{}")
+                args_invalid = False
                 try:
                     args = json.loads(args_raw)
                 except Exception:
-                    args = {}
+                    args, args_invalid = {}, True
                 emit("tool", name=fn_name, arguments=args)
-                tool_output = await dispatch_tool(fn_name, args, session_token, session_id)
+                if args_invalid:
+                    # Usually a long argument (a whole file) cut off by the output limit. Say so, so the model can retry smaller.
+                    tool_output = {"ok": False, "error": "Your tool call arguments were not valid JSON (probably cut off because they were too long). Retry with a much shorter payload: for a long file, write it in parts with append=true."}
+                else:
+                    tool_output = await dispatch_tool(fn_name, args, session_token, session_id)
                 emit("tool_result", name=fn_name, ok=not (isinstance(tool_output, dict) and tool_output.get("error")), approval=bool(isinstance(tool_output, dict) and tool_output.get("requires_approval")))
                 tool_executions.append({"tool": fn_name, "arguments": args, "output": tool_output})
                 convo.append({
@@ -183,8 +189,14 @@ class ChatEngine:
             if needs_approval:
                 stopped_for = "awaiting_approval"
                 break
+            # Long agent runs re-send the whole conversation every step. Old tool results (pages, listings) have
+            # done their job by then: keep only a short head of each so the prompt does not balloon.
+            tool_idx = [i for i, m in enumerate(convo) if m.get("role") == "tool"]
+            for i in tool_idx[:-len(tool_calls) * 2 or None] if len(tool_idx) > len(tool_calls) * 2 else []:
+                if len(convo[i]["content"]) > 700:
+                    convo[i] = {**convo[i], "content": convo[i]["content"][:700] + " ...[older result shortened]"}
             emit("thinking", tier=chosen_tier, step=steps)
-            nxt = await cloud_gateway.chat(session_token, chosen_tier, convo, tools=TOOL_DEFINITIONS, temperature=0.2)
+            nxt = await cloud_gateway.chat(session_token, chosen_tier, convo, tools=TOOL_DEFINITIONS, temperature=0.2, max_tokens=4096)
             if not nxt["ok"]:
                 # The follow-up could not run (credit used up, cloud hiccup). Keep what the tools produced.
                 stopped_for = (nxt.get("error") or {}).get("code") or "followup_failed"

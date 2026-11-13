@@ -2,6 +2,7 @@ import subprocess
 import os
 from pathlib import Path
 from typing import Optional, Dict, Any, List
+from app.config import settings
 from app.near_ai.client import near_ai_client
 from app.near_ai.cloud import cloud_gateway, summarize_attestation
 from app.near_chain.mpc import chain_signatures
@@ -14,32 +15,90 @@ from app.jobs.manager import jobs_manager
 from app.vault import service as vault_service
 
 
-def propose_or_write(path: str, content: str, reason: str = "") -> Dict[str, Any]:
-    """New file: write it. Existing file: park a diff behind the operator gate; nothing is written yet."""
+_MANIFEST = settings.DATA_DIR / "agent_files.json"
+
+
+def _digest(text: str) -> str:
+    import hashlib
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _manifest() -> Dict[str, str]:
+    import json as _json
+    try:
+        return _json.loads(_MANIFEST.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def _remember(path: str, text: str) -> None:
+    import json as _json
+    m = _manifest()
+    m[path] = _digest(text)
+    try:
+        _MANIFEST.write_text(_json.dumps(m), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def propose_or_write(path: str, content: str, reason: str = "", append: bool = False) -> Dict[str, Any]:
+    """
+    New file: write it. A file the agent wrote itself and nobody has touched since: keep writing it (so it can
+    build a long document in parts). Any other existing file: park a diff behind the operator gate.
+    """
     import difflib
     from app.edge.files import resolve_path, DESK_ROOT
     target = resolve_path(path)
     if target == DESK_ROOT or target.is_dir():
         return {"ok": False, "error": "That is not a file path inside the workspace."}
     if not target.exists():
-        return fs_write(path, content)
+        res = fs_write(path, content)
+        if res.get("ok"):
+            _remember(path, content)
+        return res
     try:
         old = target.read_text(encoding="utf-8")
     except Exception as exc:
         return {"ok": False, "error": f"Cannot read the existing file: {exc}"}
-    if old == content:
+    new_text = old + content if append else content
+    if old == new_text:
         return {"ok": True, "unchanged": True, "path": path}
-    if len(old) > 100_000 or len(content) > 100_000:
+    if _manifest().get(path) == _digest(old):
+        res = fs_write(path, new_text)  # still exactly what the agent last wrote: nobody else's work to protect
+        if res.get("ok"):
+            _remember(path, new_text)
+        return res
+    if len(old) > 100_000 or len(new_text) > 100_000:
         return {"ok": False, "error": "File too large to propose a reviewable change (100 KB max)."}
-    diff = "".join(difflib.unified_diff(old.splitlines(True), content.splitlines(True), f"a/{path}", f"b/{path}", n=3))
+    diff = "".join(difflib.unified_diff(old.splitlines(True), new_text.splitlines(True), f"a/{path}", f"b/{path}", n=3))
     req = approval_manager.create_request(
         action_type="file_patch",
         title=f"Change {path}",
         description=reason or f"The agent proposes a change to {path}.",
-        payload={"path": path, "old": old, "new": content, "diff": diff[:30_000]},
+        payload={"path": path, "old": old, "new": new_text, "diff": diff[:30_000]},
         risk_level="medium",
     )
     return {"requires_approval": True, "request_id": req.id, "status": "pending_operator_approval", "path": path, "diff_preview": diff[:1500]}
+
+
+def propose_job(name: str, kind: str, command: str, details: str, port: Optional[int], requested_by: Optional[str]) -> Dict[str, Any]:
+    """A background job is a command the board will keep running: the operator approves it first."""
+    from app.guardrails.policy import check_command
+    command = (command or "").strip()
+    if not command:
+        return {"ok": False, "error": "A job needs a command."}
+    refused = check_command(command)
+    if refused:
+        return {"ok": False, "error": f"Refused by policy ({refused})."}
+    kind = kind if kind in ("service", "task", "check", "research", "deploy") else "task"
+    req = approval_manager.create_request(
+        action_type="job_start",
+        title=f"Start {kind}: {name[:40]}",
+        description=f"Run `{command[:300]}` in the background on the board.",
+        payload={"name": name, "kind": kind, "command": command, "details": details, "port": port, "requested_by": requested_by},
+        risk_level="high",
+    )
+    return {"requires_approval": True, "request_id": req.id, "approval_id": req.id, "status": "pending_operator_approval"}
 
 
 async def request_swap_approval(asset_in: str, asset_out: str, amount_in: str, recipient: str, slippage_bps: int, requested_by: str) -> Dict[str, Any]:
@@ -198,7 +257,7 @@ TOOL_DEFINITIONS += [
     _fn("list_files", "List a directory inside the board workspace (relative path, default '.').",
         {"path": {"type": "string", "description": "Relative directory"}}),
     _fn("write_file", "Create a text file in the board workspace, or propose a change to an existing one (relative path). A NEW file is written at once. Changing an EXISTING file only creates a proposal with a diff that the operator must approve. Use it for code, scripts and notes; run them afterwards with execute_command.",
-        {"path": {"type": "string", "description": "Relative file path"}, "content": {"type": "string", "description": "Full new file content"}, "reason": {"type": "string", "description": "One line: why this change"}},
+        {"path": {"type": "string", "description": "Relative file path"}, "content": {"type": "string", "description": "Full new file content"}, "reason": {"type": "string", "description": "One line: why this change"}, "append": {"type": "boolean", "description": "Append content to the file instead of replacing it. Use it to write a long file in several short parts."}},
         ["path", "content"]),
     _fn("browser_open", "Open a URL in the board's headless Chromium and return the page title and text excerpt.",
         {"url": {"type": "string", "description": "http(s) URL"}}, ["url"]),
@@ -211,8 +270,10 @@ TOOL_DEFINITIONS += [
     _fn("work_note", "Write down durable work state for THIS chat: what you are doing, decisions, file names, next steps. It is shown to you again every turn and survives history compression. Keep each note short.",
         {"text": {"type": "string"}}, ["text"]),
     _fn("list_jobs", "List the background jobs running on the board."),
-    _fn("enqueue_job", "Start a durable background job/agent on the board.",
-        {"name": {"type": "string"}, "kind": {"type": "string", "enum": ["agent", "daemon", "task"]}, "details": {"type": "string"}}, ["name"]),
+    _fn("start_job", "Run a command as a background job on the board (a dev server, a build, a script) and keep it running after this chat ends. Needs the operator's approval. Runs in the workspace; vault secrets are in its environment. Use kind 'service' for long-running processes and give its port if it serves a web page.",
+        {"name": {"type": "string"}, "command": {"type": "string"}, "kind": {"type": "string", "enum": ["service", "task"]}, "port": {"type": "integer"}, "details": {"type": "string"}}, ["name", "command"]),
+    _fn("job_logs", "Read the latest output of a background job (secrets redacted).",
+        {"job_id": {"type": "string"}}, ["job_id"]),
     _fn("list_vault_secrets", "List the NAMES of secrets in the board vault (never values). Commands can use them as environment variables."),
 ]
 
@@ -255,7 +316,7 @@ async def dispatch_tool(name: str, arguments: Dict[str, Any], session_token: Opt
         return fs_list(arguments.get("path", "."))
 
     elif name == "write_file":
-        return propose_or_write(arguments.get("path", ""), arguments.get("content", ""), str(arguments.get("reason", "")))
+        return propose_or_write(arguments.get("path", ""), arguments.get("content", ""), str(arguments.get("reason", "")), bool(arguments.get("append")))
 
     elif name == "browser_open":
         url = str(arguments.get("url", ""))
@@ -286,8 +347,13 @@ async def dispatch_tool(name: str, arguments: Dict[str, Any], session_token: Opt
     elif name == "list_jobs":
         return {"jobs": jobs_manager.list_jobs()}
 
-    elif name == "enqueue_job":
-        return jobs_manager.enqueue_job(arguments.get("name", "job"), arguments.get("kind", "task"), arguments.get("details", ""))
+    elif name == "start_job":
+        return propose_job(arguments.get("name", "job"), arguments.get("kind", "task"), arguments.get("command", ""),
+                           arguments.get("details", ""), arguments.get("port"), "agent")
+
+    elif name == "job_logs":
+        text = jobs_manager.logs(str(arguments.get("job_id", "")), 4000)
+        return {"ok": text is not None, "logs": text} if text is not None else {"ok": False, "error": "Job not found."}
 
     elif name == "list_vault_secrets":
         return {"secrets": [s["name"] if isinstance(s, dict) else s for s in vault_service.list_secrets()]}

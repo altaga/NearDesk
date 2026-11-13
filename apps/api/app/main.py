@@ -2,7 +2,7 @@ import asyncio
 from fastapi import FastAPI, HTTPException, Header, Body, Request, Response, Query, WebSocket, WebSocketDisconnect, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from app.near_ai.cloud import cloud_gateway
-from app.chat.desk_tools import request_swap_approval
+from app.chat.desk_tools import request_swap_approval, propose_job
 from app.near_chain.swap_exec import execute_approved_swap, wallet_status
 from pydantic import BaseModel
 from typing import List, Dict, Any, Optional, Literal
@@ -155,8 +155,10 @@ class BrowserActionRequest(BaseModel):
 
 class EnqueueJobRequest(BaseModel):
     name: str
-    kind: str = "custom_task"
+    kind: str = "task"
     details: str = ""
+    command: str
+    port: Optional[int] = None
 
 class SaveMemoryRequest(BaseModel):
     content: str
@@ -296,8 +298,15 @@ async def list_jobs():
 
 @app.post("/v1/jobs/enqueue")
 async def enqueue_job(req: EnqueueJobRequest, session: Dict[str, Any] = Depends(require_session)):
-    """Enqueue a durable background agent or job."""
-    return jobs_manager.enqueue_job(req.name, req.kind, req.details)
+    """Ask to run a command as a background job. It starts only after the operator approves it."""
+    return propose_job(req.name, req.kind, req.command, req.details, req.port, session.get("sub"))
+
+@app.get("/v1/jobs/{job_id}/logs")
+async def job_logs(job_id: str, tail: int = 8000, session: Dict[str, Any] = Depends(require_session)):
+    text = jobs_manager.logs(job_id, tail)
+    if text is None:
+        raise HTTPException(status_code=404, detail="Job not found")
+    return {"job_id": job_id, "logs": text}
 
 @app.post("/v1/jobs/{job_id}/cancel")
 async def cancel_job(job_id: str, session: Dict[str, Any] = Depends(require_session)):
@@ -528,6 +537,76 @@ async def chat_turn_events(turn_id: str, after: int = 0, session: Dict[str, Any]
     if not found:
         raise HTTPException(status_code=404, detail="Turn not found")
     return found
+
+
+# -------------------------------------------------------------
+# Verification, deploy recipes and research (all start as operator-approved jobs or chats)
+# -------------------------------------------------------------
+class ChecksRequest(BaseModel):
+    repeat: int = 1
+
+class ResearchRequest(BaseModel):
+    topic: str
+    tier: Optional[str] = "smart"
+
+def _runner_cmd(*args: str) -> str:
+    import shlex, sys as _sys
+    from pathlib import Path as _P
+    api_dir = _P(__file__).resolve().parent.parent
+    return f"PYTHONPATH={shlex.quote(str(api_dir))} {shlex.quote(_sys.executable)} -m app.jobs.runner " + " ".join(shlex.quote(a) for a in args)
+
+@app.get("/v1/jobs/checks/plan")
+async def checks_plan(session: Dict[str, Any] = Depends(require_session)):
+    """What a verification run would execute here (only what the project declares and is installed)."""
+    from app.jobs.runner import detect_checks
+    from app.edge.files import DESK_ROOT
+    return {"checks": [{"label": l, "command": c, "is_test_suite": t} for l, c, t in detect_checks(DESK_ROOT)]}
+
+@app.post("/v1/jobs/checks")
+async def run_checks_job(req: ChecksRequest, session: Dict[str, Any] = Depends(require_session)):
+    from app.jobs.runner import detect_checks
+    from app.edge.files import DESK_ROOT
+    plan = detect_checks(DESK_ROOT)
+    if not plan:
+        raise HTTPException(status_code=404, detail="No checks found: the workspace declares no installed linter, type checker, test suite or audit.")
+    repeat = max(1, min(req.repeat, 10))
+    return propose_job(f"Checks x{repeat}" if repeat > 1 else "Checks", "check", _runner_cmd("checks", "--repeat", str(repeat)),
+                       "Runs: " + "; ".join(c for _l, c, _t in plan), None, session.get("sub"))
+
+@app.get("/v1/jobs/recipes")
+async def list_recipes(session: Dict[str, Any] = Depends(require_session)):
+    from app.jobs.runner import load_recipes
+    from app.edge.files import DESK_ROOT
+    return {"recipes": [{"name": n, **{k: r.get(k) for k in ("steps", "verify", "rollback")}} for n, r in load_recipes(DESK_ROOT).items() if isinstance(r, dict)]}
+
+@app.post("/v1/jobs/recipes/{name}/run")
+async def run_recipe_job(name: str, session: Dict[str, Any] = Depends(require_session)):
+    from app.jobs.runner import load_recipes
+    from app.edge.files import DESK_ROOT
+    recipe = load_recipes(DESK_ROOT).get(name)
+    if not isinstance(recipe, dict):
+        raise HTTPException(status_code=404, detail="No such recipe in .desk/recipes.json")
+    cmds = [*recipe.get("steps", []), *(["verify: " + str(recipe["verify"])] if recipe.get("verify") else []), *(["on failure: " + str(c) for c in recipe.get("rollback", [])])]
+    return propose_job(f"Deploy {name}", "deploy", _runner_cmd("recipe", name), "Runs: " + "; ".join(map(str, cmds)), None, session.get("sub"))
+
+@app.post("/v1/jobs/research")
+async def start_research(req: ResearchRequest, session: Dict[str, Any] = Depends(require_session), authorization: Optional[str] = Header(default=None)):
+    """A background research agent: its own chat that searches several angles, reads sources and writes a brief."""
+    topic = req.topic.strip()[:300]
+    if not topic:
+        raise HTTPException(status_code=422, detail="Give a topic")
+    sess = chat_sessions.create(session.get("sub"), f"Research: {topic[:50]}")
+    prompt = (
+        f"Research this topic and write a brief: {topic}. "
+        "Budget: at most 4 web_search calls and 4 browser_open calls in total, then WRITE. "
+        "Method: (1) call work_note with the 3 angles you will cover; (2) web_search each angle once; "
+        "(3) open only the best sources with browser_open and read them; (4) write the brief with write_file to "
+        "research/<short-slug>.md (a NEW file, under 5000 characters; use append=true for a second part if needed): a title, a 5-8 line summary, "
+        "then one section per angle with the key facts and the source URLs. Cite only what you actually read. "
+        "(5) Finish by telling me the file path and the three most important findings."
+    )
+    started = chat_turns.start(session.get("sub"), sess["id"], prompt, req.tier, _bearer(authorization), max_steps=16)
+    return {"session_id": sess["id"], **started}
 
 @app.get("/v1/approvals")
 async def list_pending_approvals(session: Dict[str, Any] = Depends(require_session)):

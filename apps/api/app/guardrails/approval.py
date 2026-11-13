@@ -105,6 +105,20 @@ class ApprovalManager:
                             "executed_at": time.time()
                         }
 
+            elif req.action_type == "job_start":
+                from app.jobs.manager import jobs_manager
+                from app.vault.service import export_env_map
+                cmd = req.payload.get("command", "")
+                refused = check_command(cmd) if cmd else "empty command"
+                if refused:
+                    req.payload["execution_result"] = {"status": "blocked", "blocked": True, "ok": False, "exit_code": None,
+                                                       "output": f"Blocked by policy ({refused}). Nothing was started.", "executed_at": time.time()}
+                else:
+                    job = jobs_manager.start(req.payload.get("name", "job"), req.payload.get("kind", "task"), cmd,
+                                             req.payload.get("details", ""), req.payload.get("port"), export_env_map())
+                    req.payload["execution_result"] = {"status": "started", "ok": True, "job_id": job["id"],
+                                                       "output": f"Started job {job['id']} (pid {job['pid']}).", "executed_at": time.time()}
+
             elif req.action_type == "file_patch":
                 # A proposed change to an EXISTING file. It is written only now, and only if the file still
                 # holds exactly the text the operator was shown the diff against.
