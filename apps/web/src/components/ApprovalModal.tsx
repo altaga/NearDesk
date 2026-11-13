@@ -90,8 +90,29 @@ export const ApprovalModal: React.FC<ApprovalModalProps> = ({
                 </p>
 
                 {/* Payload Preview */}
-                <div className="bg-[#0E1015] border border-[#16181F] rounded p-2 text-[10px] font-mono text-[#7E8492] overflow-x-auto max-h-36">
-                  <pre>{JSON.stringify(req.payload, null, 2)}</pre>
+                <div className="bg-[#0E1015] border border-[#16181F] rounded p-2 text-[10px] font-mono text-[#7E8492] overflow-x-auto max-h-64">
+                  {req.action_type === "file_patch" && typeof req.payload?.diff === "string" ? (
+                    <pre data-testid="patch-diff" className="whitespace-pre-wrap">
+                      {String(req.payload.diff).split(String.fromCharCode(10)).map((line: string, i: number) => (
+                        <div
+                          key={i}
+                          className={
+                            line.startsWith("+") && !line.startsWith("+++")
+                              ? "text-emerald-400"
+                              : line.startsWith("-") && !line.startsWith("---")
+                              ? "text-red-400"
+                              : line.startsWith("@@")
+                              ? "text-sky-400"
+                              : undefined
+                          }
+                        >
+                          {line || " "}
+                        </div>
+                      ))}
+                    </pre>
+                  ) : (
+                    <pre>{JSON.stringify(req.payload, null, 2)}</pre>
+                  )}
                 </div>
 
                 {/* Actions */}

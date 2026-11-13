@@ -14,6 +14,34 @@ from app.jobs.manager import jobs_manager
 from app.vault import service as vault_service
 
 
+def propose_or_write(path: str, content: str, reason: str = "") -> Dict[str, Any]:
+    """New file: write it. Existing file: park a diff behind the operator gate; nothing is written yet."""
+    import difflib
+    from app.edge.files import resolve_path, DESK_ROOT
+    target = resolve_path(path)
+    if target == DESK_ROOT or target.is_dir():
+        return {"ok": False, "error": "That is not a file path inside the workspace."}
+    if not target.exists():
+        return fs_write(path, content)
+    try:
+        old = target.read_text(encoding="utf-8")
+    except Exception as exc:
+        return {"ok": False, "error": f"Cannot read the existing file: {exc}"}
+    if old == content:
+        return {"ok": True, "unchanged": True, "path": path}
+    if len(old) > 100_000 or len(content) > 100_000:
+        return {"ok": False, "error": "File too large to propose a reviewable change (100 KB max)."}
+    diff = "".join(difflib.unified_diff(old.splitlines(True), content.splitlines(True), f"a/{path}", f"b/{path}", n=3))
+    req = approval_manager.create_request(
+        action_type="file_patch",
+        title=f"Change {path}",
+        description=reason or f"The agent proposes a change to {path}.",
+        payload={"path": path, "old": old, "new": content, "diff": diff[:30_000]},
+        risk_level="medium",
+    )
+    return {"requires_approval": True, "request_id": req.id, "status": "pending_operator_approval", "path": path, "diff_preview": diff[:1500]}
+
+
 async def request_swap_approval(asset_in: str, asset_out: str, amount_in: str, recipient: str, slippage_bps: int, requested_by: str) -> Dict[str, Any]:
     """Quote a swap and put it behind the operator gate. Shared by the HTTP route and the agent tool."""
     if recipient.lower().endswith(".testnet"):
@@ -116,7 +144,7 @@ TOOL_DEFINITIONS = [
         "type": "function",
         "function": {
             "name": "execute_command",
-            "description": "Execute a shell command on the Jetson edge board or host system. Automatically triggers an Approval Gate.",
+            "description": "Execute a shell command on the board (runs in the workspace). Automatically triggers an Approval Gate. Vault secrets are available to the command as environment variables (see list_vault_secrets for names, e.g. use $NAME); their values are redacted from the output and you can never read them.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -169,8 +197,8 @@ def _fn(name, description, properties=None, required=None):
 TOOL_DEFINITIONS += [
     _fn("list_files", "List a directory inside the board workspace (relative path, default '.').",
         {"path": {"type": "string", "description": "Relative directory"}}),
-    _fn("write_file", "Create or overwrite a text file in the board workspace (relative path). Use it to write code, scripts and notes; run them afterwards with execute_command.",
-        {"path": {"type": "string", "description": "Relative file path"}, "content": {"type": "string", "description": "Full file content"}},
+    _fn("write_file", "Create a text file in the board workspace, or propose a change to an existing one (relative path). A NEW file is written at once. Changing an EXISTING file only creates a proposal with a diff that the operator must approve. Use it for code, scripts and notes; run them afterwards with execute_command.",
+        {"path": {"type": "string", "description": "Relative file path"}, "content": {"type": "string", "description": "Full new file content"}, "reason": {"type": "string", "description": "One line: why this change"}},
         ["path", "content"]),
     _fn("browser_open", "Open a URL in the board's headless Chromium and return the page title and text excerpt.",
         {"url": {"type": "string", "description": "http(s) URL"}}, ["url"]),
@@ -227,7 +255,7 @@ async def dispatch_tool(name: str, arguments: Dict[str, Any], session_token: Opt
         return fs_list(arguments.get("path", "."))
 
     elif name == "write_file":
-        return fs_write(arguments.get("path", ""), arguments.get("content", ""))
+        return propose_or_write(arguments.get("path", ""), arguments.get("content", ""), str(arguments.get("reason", "")))
 
     elif name == "browser_open":
         url = str(arguments.get("url", ""))

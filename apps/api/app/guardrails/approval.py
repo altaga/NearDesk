@@ -105,6 +105,32 @@ class ApprovalManager:
                             "executed_at": time.time()
                         }
 
+            elif req.action_type == "file_patch":
+                # A proposed change to an EXISTING file. It is written only now, and only if the file still
+                # holds exactly the text the operator was shown the diff against.
+                from app.edge.files import resolve_path, write_file as fs_write
+                path = req.payload.get("path", "")
+                target = resolve_path(path)
+                try:
+                    current = target.read_text(encoding="utf-8") if target.is_file() else None
+                except Exception:
+                    current = None
+                if current != req.payload.get("old"):
+                    req.payload["execution_result"] = {
+                        "status": "stale",
+                        "ok": False,
+                        "output": f"{path} changed after this patch was proposed. Nothing was written; ask for a fresh proposal.",
+                        "executed_at": time.time(),
+                    }
+                else:
+                    written = fs_write(path, req.payload.get("new", ""))
+                    req.payload["execution_result"] = {
+                        "status": "written" if written.get("ok") else "failed",
+                        "ok": bool(written.get("ok")),
+                        "output": f"Wrote {path}." if written.get("ok") else str(written.get("error", "write failed")),
+                        "executed_at": time.time(),
+                    }
+
             elif req.action_type == "intent_swap":
                 # Signing is async and talks to the chain: the resolve endpoint runs it right after this
                 # (near_chain/swap_exec.py). Until then nothing has moved.

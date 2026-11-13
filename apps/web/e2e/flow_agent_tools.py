@@ -50,6 +50,29 @@ R.check("agent-near", "the agent prepares a real 1Click swap and it waits for th
 for a in pending_for("quote_id"):
     api(BOARD, "POST", f"/v1/approvals/{a['id']}/resolve", tok, {"approved": False})
 
+# an existing file is never overwritten silently: a diff goes to the operator first
+api(BOARD, "POST", "/v1/edge/files/write", tok, {"path": "projects/cfg.txt", "content": "mode=v1\n"})
+s, b, tools = chat("Use write_file to change projects/cfg.txt so that it contains exactly: mode=v2 (reason: upgrade).")
+disk = api(BOARD, "GET", "/v1/edge/files/read?path=projects/cfg.txt", tok)[1].get("content")
+patch = [a for a in pending_for("projects/cfg.txt") if a.get("action_type") == "file_patch"]
+R.check("agent-patch", "changing an existing file waits for approval and the disk is untouched", bool(patch) and disk == "mode=v1\n", f"pending={len(patch)} disk={disk!r}")
+R.check("agent-patch", "the proposal carries a unified diff", bool(patch) and "-mode=v1" in patch[0]["payload"].get("diff", "") and "+mode=v2" in patch[0]["payload"].get("diff", ""))
+if patch:
+    s, r = api(BOARD, "POST", f"/v1/approvals/{patch[0]['id']}/resolve", tok, {"approved": True})
+    disk = api(BOARD, "GET", "/v1/edge/files/read?path=projects/cfg.txt", tok)[1].get("content")
+    R.check("agent-patch", "approved: the file now holds the proposed text", disk == "mode=v2\n", repr(disk))
+    # a stale proposal must not clobber edits made in between
+    s, b, tools = chat("Use write_file to change projects/cfg.txt so that it contains exactly: mode=v3.")
+    stale = [a for a in pending_for("projects/cfg.txt") if a.get("action_type") == "file_patch"]
+    api(BOARD, "POST", "/v1/edge/files/write", tok, {"path": "projects/cfg.txt", "content": "mode=edited-by-human\n"})
+    if stale:
+        s, r = api(BOARD, "POST", f"/v1/approvals/{stale[0]['id']}/resolve", tok, {"approved": True})
+        disk = api(BOARD, "GET", "/v1/edge/files/read?path=projects/cfg.txt", tok)[1].get("content")
+        ex = (r.get("payload") or {}).get("execution_result") or {}
+        R.check("agent-patch", "a stale proposal is refused and the human's edit survives", ex.get("status") == "stale" and disk == "mode=edited-by-human\n", f"{ex.get('status')} {disk!r}")
+    else:
+        R.check("agent-patch", "a stale proposal is refused and the human's edit survives", False, "no second proposal")
+
 # the board's own mainnet wallet signs approved swaps, inside hard limits (no funds are ever moved by this test)
 w = api(BOARD, "GET", "/v1/near/wallet", tok)[1]
 R.check("agent-wallet", "the board wallet is its own DID account, with a per-swap cap", w.get("account_id") and w.get("did") == "did:near:" + w.get("account_id", "") and w.get("swap_max_usd") == 25.0, f"{w.get('account_id', '')[:12]}.. cap={w.get('swap_max_usd')}")
