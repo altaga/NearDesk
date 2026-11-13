@@ -55,7 +55,8 @@ class ChatEngine:
         # ---------------------------------------------------------
         # TIER 1: Local Fast / Budget Saver
         # ---------------------------------------------------------
-        if tier == "local_fast" and not called_brains:
+        # The keyword shortcuts (telemetry, budget, derive...) are for short questions; a long task that merely mentions one goes to the model.
+        if tier == "local_fast" and not called_brains and len(latest_user_msg) <= 160:
             local_resp = await self._handle_local_fast(latest_user_msg, session_token)
             if local_resp:
                 return {

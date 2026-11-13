@@ -53,7 +53,7 @@ j = wait_status(ex["job_id"], ("completed", "failed"))
 R.check("jobs", "a failing job shows failed with its real exit code", j and j["status"] == "failed" and j.get("exit_code") == 7, f"{j and j['status']} {j and j.get('exit_code')}")
 
 # a service: stays running, can be stopped, takes its children with it
-s, b = A("POST", "/v1/jobs/enqueue", {"name": "web", "kind": "service", "command": "python3 -m http.server 8099 --directory /home/jetson/workspace", "port": 8099})
+s, b = A("POST", "/v1/jobs/enqueue", {"name": "web", "kind": "service", "command": "python3 -m http.server 8099 --directory .", "port": 8099})
 ex = approve(b["approval_id"])
 time.sleep(2)
 j = job(ex["job_id"])
@@ -74,7 +74,7 @@ api(BOARD, "POST", "/v1/edge/files/write", tok, {"path": "site/s.css", "content"
 for j_ in A("GET", "/v1/jobs")[1]["jobs"]:
     if j_["status"] == "running" and j_.get("port") in (8098, 8099):
         A("POST", f"/v1/jobs/{j_['id']}/cancel")
-s_, b_ = A("POST", "/v1/jobs/enqueue", {"name": "site", "kind": "service", "command": "python3 -m http.server 8098 --directory /home/jetson/workspace/site", "port": 8098})
+s_, b_ = A("POST", "/v1/jobs/enqueue", {"name": "site", "kind": "service", "command": "python3 -m http.server 8098 --directory site", "port": 8098})
 ex_ = approve(b_["approval_id"])
 time.sleep(2)
 import urllib.request as _u

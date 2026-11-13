@@ -28,12 +28,18 @@ NO_CHROMIUM = (
 
 
 def _playwright_available() -> bool:
+    """True only when the Playwright package AND a downloaded Chromium are really there."""
     try:
         import playwright.async_api  # noqa: F401
-
-        return True
     except ImportError:
         return False
+    roots = [Path(os.environ["PLAYWRIGHT_BROWSERS_PATH"])] if os.environ.get("PLAYWRIGHT_BROWSERS_PATH") else []
+    roots += [Path.home() / ".cache" / "ms-playwright", Path("/ms-playwright")]
+    for root in roots:
+        for pattern in ("chromium-*/chrome-linux*/chrome", "chromium_headless_shell-*/chrome-linux*/headless_shell", "chromium-*/chrome-linux*/headless_shell"):
+            if any(p.is_file() for p in root.glob(pattern)):
+                return True
+    return False
 
 
 class BrowserRuntime:

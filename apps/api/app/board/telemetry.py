@@ -64,14 +64,29 @@ class BoardTelemetry:
             "status": "online"
         }
 
+    @staticmethod
+    def _l4t_release() -> Optional[str]:
+        """'R39.2.1' from /etc/nv_tegra_release (the first line: "# R39 (release), REVISION: 2.1, ...")."""
+        try:
+            first = Path("/etc/nv_tegra_release").read_text(errors="ignore").splitlines()[0]
+            m = re.search(r"R(\d+)\s*\(release\),\s*REVISION:\s*([\d.]+)", first)
+            return f"R{m.group(1)}.{m.group(2)}" if m else None
+        except Exception:
+            return None
+
+    @staticmethod
+    def _device_model() -> Optional[str]:
+        try:
+            return Path("/proc/device-tree/model").read_bytes().replace(b"\x00", b"").decode().strip() or None
+        except Exception:
+            return None
+
     def get_board_info(self) -> Dict[str, Any]:
-        """Hardware architecture, OS, and edge runtime metadata."""
-        if self.is_jetson and self.is_nano:
-            hw_model = "NVIDIA Jetson Nano Developer Kit (4GB)"
-            jp_version = "JetPack 4.6.1 (L4T R32.7.1)"
-        elif self.is_jetson:
-            hw_model = "NVIDIA Jetson Orin Nano / NX"
-            jp_version = "JetPack 5.1.2 (L4T R35.4.1)"
+        """Hardware, OS and runtime of THIS board, as the board itself reports them."""
+        if self.is_jetson:
+            hw_model = self._device_model() or ("NVIDIA Jetson Nano Developer Kit" if self.is_nano else "NVIDIA Jetson")
+            l4t = self._l4t_release()
+            jp_version = f"L4T {l4t}" if l4t else "L4T (release not readable)"
         else:
             hw_model = f"Host System ({platform.machine()})"
             jp_version = "Edge Runtime"
@@ -81,7 +96,7 @@ class BoardTelemetry:
             "board_id": identity.board_id(),
             "hostname": socket.gethostname(),
             "platform": platform.platform(),
-            "architecture": "aarch64" if self.is_jetson else platform.machine(),
+            "architecture": platform.machine(),
             "python": platform.python_version(),
             "is_jetson": self.is_jetson,
             "hardware_model": hw_model,

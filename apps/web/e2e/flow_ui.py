@@ -148,7 +148,7 @@ with sync_playwright() as p:
     for j_ in api(BOARD, "GET", "/v1/jobs", tk)[1]["jobs"]:
         if j_["status"] == "running" and j_.get("port") == 8097:
             api(BOARD, "POST", f"/v1/jobs/{j_['id']}/cancel", tk)
-    q = api(BOARD, "POST", "/v1/jobs/enqueue", tk, {"name": "live-site", "kind": "service", "command": "python3 -m http.server 8097 --directory /home/jetson/workspace/live", "port": 8097})[1]
+    q = api(BOARD, "POST", "/v1/jobs/enqueue", tk, {"name": "live-site", "kind": "service", "command": "python3 -m http.server 8097 --directory live", "port": 8097})[1]
     api(BOARD, "POST", f"/v1/approvals/{q['approval_id']}/resolve", tk, {"approved": True})
     page.wait_for_timeout(4500)
     page.get_by_role("button", name=re.compile(r"Preview :8097")).first.click()

@@ -7,6 +7,7 @@ the operator's signed session to the gateway, which picks the model for the
 tier, charges the account and the desk ceiling, and returns the completion.
 """
 
+import asyncio
 import logging
 from typing import Any, Dict, List, Optional
 
@@ -70,15 +71,25 @@ class CloudGateway:
             payload["tools"] = tools
         if max_tokens:
             payload["max_tokens"] = max_tokens
-        try:
-            async with httpx.AsyncClient(timeout=100.0) as client:
-                res = await client.post(f"{self.base_url}/v1/gateway/chat", headers=self._headers(token), json=payload)
-        except Exception as exc:
-            logger.error(f"Cloud gateway unreachable: {exc}")
-            return {"ok": False, "error": {"code": "CLOUD_UNREACHABLE", "message": f"The NearDesk cloud did not answer: {exc}"}}
-        if res.status_code != 200:
-            return self._error(res)
-        return res.json()
+        # One retry when the model provider did not answer (the Worker releases the held credit on failure,
+        # so a retry never double-charges). Everything else is final.
+        last: Dict[str, Any] = {}
+        for attempt in range(2):
+            try:
+                async with httpx.AsyncClient(timeout=100.0) as client:
+                    res = await client.post(f"{self.base_url}/v1/gateway/chat", headers=self._headers(token), json=payload)
+            except Exception as exc:
+                logger.error(f"Cloud gateway unreachable: {exc}")
+                last = {"ok": False, "error": {"code": "CLOUD_UNREACHABLE", "message": f"The NearDesk cloud did not answer: {exc}"}}
+            else:
+                if res.status_code == 200:
+                    return res.json()
+                last = self._error(res)
+                if last["error"]["code"] not in ("near_ai_unreachable", "near_ai_error"):
+                    return last
+            if attempt == 0:
+                await asyncio.sleep(2.0)
+        return last
 
     async def budget(self, token: Optional[str]) -> Optional[Dict[str, Any]]:
         """Desk-wide spend against the ceiling, as the cloud sees it."""

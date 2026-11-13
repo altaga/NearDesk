@@ -257,6 +257,11 @@ class NearIntentsClient:
         }.get(family, "")
 
         value = (configured or "").strip()
+        if not value and family == "NEAR":
+            # Nothing configured: the output lands in this board's own wallet (its implicit account).
+            from app.board.keys import board_key
+
+            value = board_key.account_id
         if not value:
             raise IntentsError(
                 f"No 1Click recipient configured for chain '{destination_chain}' "
@@ -274,13 +279,10 @@ class NearIntentsClient:
         value = (settings.NEAR_INTENTS_RECIPIENT or "").strip()
         if value and _is_implicit_account(value):
             return value.lower()
-        account = (settings.NEAR_ACCOUNT_ID or "").strip()
-        if account:
-            return account
-        raise IntentsError(
-            "No NEAR account configured to receive refunds; set NEAR_INTENTS_RECIPIENT "
-            "or NEAR_ACCOUNT_ID"
-        )
+        from app.board.keys import board_key
+
+        # Refunds go back to this board's own wallet, the account that funds the swap.
+        return board_key.account_id
 
     # ------------------------------------------------------------------
     # quote
