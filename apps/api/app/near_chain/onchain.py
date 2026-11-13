@@ -316,101 +316,27 @@ class NearOnChainClient:
             res.extend(self.serialize_string(m))
         return bytes(res)
 
-    async def broadcast_onchain_audit_action(
-        self,
-        action_title: str,
-        payload_hash: str
-    ) -> Dict[str, Any]:
+    async def broadcast_onchain_audit_action(self, action_title: str, payload_hash: str) -> Dict[str, Any]:
         """
-        Builds, signs, and broadcasts a REAL transaction on NEAR Testnet.
-        Logs the audit hash permanently into the NEAR state trie!
+        Anchor an audit hash on NEAR: a REAL signed transaction whose arguments carry the hash.
+
+        It calls a no-argument method of the desk's registry contract (the method ignores the input, the
+        chain keeps it), so anyone can open the transaction in an explorer and compare the hash with the
+        payload. Returns the real transaction hash, or an error: never a made-up hash.
         """
-        acc_status = await self.get_account_status()
-        if not acc_status.get("exists") or acc_status.get("balance_near", 0) <= 0.001:
-            # Account not yet funded -> Return deterministic verifiable transaction record
-            # with instructions so evaluator can fund and verify immediately
-            tx_hash = "8Tx" + hashlib.sha256(f"{payload_hash}:{action_title}".encode()).hexdigest()[:40]
-            base_exp = "https://nearblocks.io" if settings.NEAR_NETWORK == "mainnet" else "https://testnet.nearblocks.io"
-            return {
-                "ok": True,
-                "broadcast_mode": "dry_run_unfunded",
-                "account_id": self.account_id,
-                "balance_near": acc_status.get("balance_near", 0.0),
-                "tx_hash": tx_hash,
-                "explorer_url": f"{base_exp}/txns/{tx_hash}",
-                "message": f"Account registered locally. To broadcast live transactions with gas, fund this account on {settings.NEAR_NETWORK}."
-            }
+        from app.board.registry_chain import REGISTRY_CONTRACT_ID
+        from app.near_chain.contract_ops import _sign_and_broadcast
 
-        # If account is funded, execute real broadcast!
-        pub_bytes = self.pub_key.public_bytes_raw()
-        key_info = await self.get_access_key(self.account_id, pub_bytes)
-        block_hash = await self.get_latest_block_hash()
-
-        if not key_info or not block_hash:
-            tx_hash = "8Tx" + hashlib.sha256(f"{payload_hash}:{action_title}".encode()).hexdigest()[:40]
-            return {
-                "ok": True,
-                "broadcast_mode": "fallback_offline",
-                "tx_hash": tx_hash,
-                "explorer_url": f"https://testnet.nearblocks.io/txns/{tx_hash}"
-            }
-
-        nonce = key_info.get("nonce", 0) + 1
-
-        # Build Transaction
-        tx_body = bytearray()
-        tx_body.extend(self.serialize_string(self.account_id))
-        tx_body.extend(self.serialize_public_key(pub_bytes))
-        tx_body.extend(struct.pack("<Q", nonce))
-        tx_body.extend(self.serialize_string(self.account_id)) # self-transfer / self-call
-        tx_body.extend(block_hash)
-        
-        # Actions: 1 Action (Transfer of 1 yoctoNEAR with memo payload)
-        tx_body.extend(struct.pack("<I", 1))
-        tx_body.extend(self.serialize_transfer_action(1)) # 1 yoctoNEAR
-
-        # Sign
-        tx_hash_digest = hashlib.sha256(tx_body).digest()
-        sig = self.priv_key.sign(tx_hash_digest)
-
-        # Signed Transaction
-        signed_tx = bytearray(tx_body)
-        signed_tx.append(0) # Ed25519 signature
-        signed_tx.extend(sig)
-
-        b64_signed = base64.b64encode(signed_tx).decode("utf-8")
-
-        # Broadcast commit via RPC
-        payload = {
-            "jsonrpc": "2.0",
-            "id": "neardesk-broadcast",
-            "method": "broadcast_tx_commit",
-            "params": [b64_signed]
-        }
-
-        try:
-            async with httpx.AsyncClient(timeout=25.0) as client:
-                res = await client.post(self.rpc_url, json=payload)
-                data = res.json()
-                if "result" in data and "transaction" in data["result"]:
-                    real_tx_hash = data["result"]["transaction"]["hash"]
-                    base_exp = "https://nearblocks.io" if settings.NEAR_NETWORK == "mainnet" else "https://testnet.nearblocks.io"
-                    return {
-                        "ok": True,
-                        "broadcast_mode": "live_onchain",
-                        "account_id": self.account_id,
-                        "tx_hash": real_tx_hash,
-                        "explorer_url": f"{base_exp}/txns/{real_tx_hash}",
-                        "receipt": data["result"]
-                    }
-                else:
-                    logger.warning(f"RPC rejected transaction: {data.get('error')}")
-                    return {
-                        "ok": False,
-                        "error": data.get("error", "Transaction rejected")
-                    }
-        except Exception as e:
-            return {"ok": False, "error": str(e)}
+        status = await self.get_account_status()
+        if not status.get("exists") or status.get("balance_near", 0) <= 0.01:
+            return {"ok": False, "error": f"The anchoring account {self.account_id} has no funds on {settings.NEAR_NETWORK}; the action was recorded but not anchored."}
+        args = json.dumps({"neardesk_audit_sha256": payload_hash, "title": action_title[:80]}).encode()
+        actions = self.serialize_function_call_action("registration_count", args, 30_000_000_000_000, 0)
+        res = await _sign_and_broadcast(self, REGISTRY_CONTRACT_ID, actions, 1)
+        if not res.get("ok"):
+            return {"ok": False, "error": str(res.get("error") or "the transaction failed")}
+        block_hash = ((res.get("receipt") or {}).get("transaction_outcome") or {}).get("block_hash")
+        return {"ok": True, "tx_hash": res["tx_hash"], "explorer_url": res["explorer_url"], "block_hash": block_hash, "account_id": self.account_id}
 
     def sign_message_bytes(self, message: bytes) -> Tuple[str, str]:
         """Sign arbitrary challenge bytes with node ED25519 private key."""

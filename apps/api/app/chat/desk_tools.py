@@ -285,7 +285,7 @@ async def dispatch_tool(name: str, arguments: Dict[str, Any], session_token: Opt
     if name == "near_derive_address":
         chain = arguments.get("chain", "ethereum")
         path = arguments.get("derivation_path", "1")
-        return chain_signatures.derive_address(chain=chain, derivation_path=path)
+        return await chain_signatures.derive_address(chain=chain, derivation_path=path)
 
     elif name == "near_intent_quote":
         asset_in = arguments.get("asset_in", "SOL")

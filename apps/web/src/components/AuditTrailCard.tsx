@@ -73,23 +73,30 @@ export const AuditTrailCard: React.FC = () => {
                 <span className="text-[#9CA3AF] font-mono">{entry.payload_hash.slice(0, 16)}...</span>
               </div>
               <div className="flex items-center justify-between">
-                <span>Block #{entry.block_height}:</span>
-                <a
-                  href={entry.explorer_url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-[#00EC97] hover:underline flex items-center gap-1 font-mono transition-opacity hover:opacity-80"
-                >
-                  <span>{entry.tx_hash.slice(0, 14)}...</span>
-                  <ExternalLink className="w-2.5 h-2.5" />
-                </a>
+                <span>On-chain transaction:</span>
+                {entry.tx_hash && entry.explorer_url ? (
+                  <a
+                    href={entry.explorer_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-[#00EC97] hover:underline flex items-center gap-1 font-mono transition-opacity hover:opacity-80"
+                  >
+                    <span>{entry.tx_hash.slice(0, 14)}...</span>
+                    <ExternalLink className="w-2.5 h-2.5" />
+                  </a>
+                ) : (
+                  <span className="text-amber-300" title={entry.reason || undefined}>
+                    {entry.status === "pending" ? "anchoring..." : "not anchored"}
+                  </span>
+                )}
               </div>
+              {entry.status === "not_anchored" && entry.reason && <div className="text-[9px] text-amber-300/80 break-words">{entry.reason}</div>}
             </div>
 
             <div className="flex items-center justify-between text-[9px] text-[#6B7280] pt-0.5">
               <span>Operator: {entry.operator}</span>
-              <span className="text-[#00EC97] flex items-center gap-1">
-                <ShieldCheck className="w-2.5 h-2.5" /> Anchored
+              <span className={`flex items-center gap-1 ${entry.status === "anchored" ? "text-[#00EC97]" : "text-amber-300"}`}>
+                <ShieldCheck className="w-2.5 h-2.5" /> {entry.status === "anchored" ? "Anchored on chain" : entry.status === "pending" ? "Anchoring" : "Not anchored"}
               </span>
             </div>
           </div>

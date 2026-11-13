@@ -1,11 +1,13 @@
 import os
+import re
 import socket
 import platform
 import psutil
 import shutil
 import subprocess
 import time
-from typing import Dict, Any, List
+from pathlib import Path
+from typing import Dict, Any, List, Optional
 
 from app.board import identity
 
@@ -33,11 +35,13 @@ class BoardTelemetry:
         gpu_info = self._get_gpu_metrics()
 
         # If on Jetson Nano, cap metrics to realistic 4GB unified RAM
-        total_mb = 4096.0 if (self.is_jetson and self.is_nano) else round(mem.total / (1024 * 1024), 1)
-        used_mb = min(round(mem.used / (1024 * 1024), 1), total_mb * 0.92) if (self.is_jetson and self.is_nano) else round(mem.used / (1024 * 1024), 1)
+        total_mb = round(mem.total / (1024 * 1024), 1)
+        used_mb = round(mem.used / (1024 * 1024), 1)
         mem_pct = round((used_mb / total_mb) * 100, 1)
 
         board_name = "NVIDIA Jetson Nano Edge Node" if (self.is_jetson and self.is_nano) else ("NVIDIA Jetson Orin Edge Node" if self.is_jetson else "NearDesk Edge Host")
+        if os.path.exists("/.dockerenv"):
+            board_name += " (emulator)"
 
         return {
             "timestamp": time.time(),
@@ -94,22 +98,22 @@ class BoardTelemetry:
         per_cpu = psutil.cpu_percent(percpu=True, interval=None)
         gpu = self._get_gpu_metrics()
 
-        total_mb = 4096.0 if (self.is_jetson and self.is_nano) else round(virtual.total / (1024 * 1024), 1)
-        used_mb = min(round(virtual.used / (1024 * 1024), 1), total_mb * 0.92) if (self.is_jetson and self.is_nano) else round(virtual.used / (1024 * 1024), 1)
+        total_mb = round(virtual.total / (1024 * 1024), 1)
+        used_mb = round(virtual.used / (1024 * 1024), 1)
 
         return {
             "ok": True,
             "cpu": {
                 "percent": psutil.cpu_percent(interval=None),
-                "cores": 4 if (self.is_jetson and self.is_nano) else len(per_cpu),
-                "per_core": per_cpu[:4] if (self.is_jetson and self.is_nano) else per_cpu
+                "cores": len(per_cpu),
+                "per_core": per_cpu
             },
             "ram": {
                 "total_mb": total_mb,
                 "used_mb": used_mb,
                 "percent": round((used_mb / total_mb) * 100, 1),
                 "swap_used_mb": round(swap.used / (1024 * 1024), 1),
-                "swap_total_mb": 2048.0 if (self.is_jetson and self.is_nano) else round(swap.total / (1024 * 1024), 1)
+                "swap_total_mb": round(swap.total / (1024 * 1024), 1)
             },
             "disk": {
                 "total_gb": round(disk.total / (1024 * 1024 * 1024), 1),
@@ -117,12 +121,12 @@ class BoardTelemetry:
                 "percent": disk.percent
             },
             "thermals": {
-                "cpu_temp_c": gpu.get("temperature_c", 41.5),
-                "gpu_temp_c": gpu.get("temperature_c", 41.5),
-                "thermal_status": "NORMAL"
+                "cpu_temp_c": gpu.get("cpu_temp_c") if gpu.get("cpu_temp_c") is not None else gpu.get("temperature_c"),
+                "gpu_temp_c": gpu.get("temperature_c"),
+                "thermal_status": (None if gpu.get("temperature_c") is None else ("HOT" if gpu["temperature_c"] >= 80 else "WARM" if gpu["temperature_c"] >= 65 else "NORMAL"))
             },
             "power": {
-                "watts": gpu.get("power_watts", 8.4),
+                "watts": gpu.get("power_watts"),
                 "mode": self.current_power_mode
             },
             "gpu": gpu
@@ -148,42 +152,96 @@ class BoardTelemetry:
         procs.sort(key=lambda x: (x["cpu_percent"], x["memory_mb"]), reverse=True)
         return procs[:limit]
 
-    def _get_gpu_metrics(self) -> Dict[str, Any]:
-        if self.is_jetson:
-            if self.is_nano:
-                return {
-                    "device": "NVIDIA Tegra Maxwell GPU (128 CUDA cores)",
-                    "load_percent": 24.5,
-                    "temperature_c": 41.5,
-                    "power_watts": 8.4
-                }
-            return {
-                "device": "NVIDIA Tegra Orin GPU",
-                "load_percent": 34.0,
-                "temperature_c": 48.5,
-                "power_watts": 12.4
-            }
-        
-        if shutil.which("nvidia-smi"):
+    # ------------------------------------------------------------------ GPU / thermals: real readings or None
+    _gpu_cache: Dict[str, Any] = {"t": 0.0, "v": None}
+
+    def _tegrastats_sample(self) -> Dict[str, Any]:
+        """One sample from `tegrastats` (the Jetson's own tool): GPU load, temperatures, board power."""
+        if not shutil.which("tegrastats"):
+            return {}
+        try:
+            proc = subprocess.Popen(["tegrastats", "--interval", "300"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
             try:
-                cmd = "nvidia-smi --query-gpu=utilization.gpu,temperature.gpu,power.draw --format=csv,noheader,nounits"
-                out = subprocess.check_output(cmd, shell=True, text=True, timeout=2).strip()
-                parts = [p.strip() for p in out.split(",")]
-                if len(parts) >= 3:
-                    return {
-                        "device": "NVIDIA GPU (Local Host)",
-                        "load_percent": float(parts[0]),
-                        "temperature_c": float(parts[1]),
-                        "power_watts": float(parts[2])
-                    }
+                line = proc.stdout.readline()
+            finally:
+                proc.kill()
+                proc.wait(timeout=2)
+        except Exception:
+            return {}
+        out: Dict[str, Any] = {}
+        m = re.search(r"GR3D_FREQ (\d+)%", line)
+        if m:
+            out["load_percent"] = float(m.group(1))
+        m = re.search(r"GPU@([\d.]+)C", line)
+        if m:
+            out["temperature_c"] = float(m.group(1))
+        m = re.search(r"CPU@([\d.]+)C", line)
+        if m:
+            out["cpu_temp_c"] = float(m.group(1))
+        m = re.search(r"(?:VDD_IN|POM_5V_IN) (\d+)(?:/\d+)?(?:mW)?", line)
+        if m:
+            out["power_watts"] = round(int(m.group(1)) / 1000.0, 2)
+        return out
+
+    @staticmethod
+    def _sysfs_thermal(name_part: str) -> Optional[float]:
+        try:
+            for zone in sorted(Path("/sys/class/thermal").glob("thermal_zone*")):
+                if name_part.lower() in (zone / "type").read_text().strip().lower():
+                    return round(int((zone / "temp").read_text().strip()) / 1000.0, 1)
+        except Exception:
+            pass
+        return None
+
+    @staticmethod
+    def _sysfs_gpu_load() -> Optional[float]:
+        for path in ("/sys/devices/gpu.0/load", "/sys/devices/platform/gpu.0/load", "/sys/devices/platform/bus@0/17000000.gpu/load", "/sys/devices/platform/17000000.ga10b/load"):
+            try:
+                return round(int(Path(path).read_text().strip()) / 10.0, 1)  # the file reports tenths of a percent
+            except Exception:
+                continue
+        return None
+
+    def _get_gpu_metrics(self) -> Dict[str, Any]:
+        """What the hardware reports. A value that cannot be read is None, never a plausible constant."""
+        now = time.time()
+        if self._gpu_cache["v"] is not None and now - self._gpu_cache["t"] < 3.0:
+            return self._gpu_cache["v"]
+        device = None
+        data: Dict[str, Any] = {}
+        source = "unavailable"
+        if self.is_jetson:
+            device = "NVIDIA Tegra Maxwell GPU (128 CUDA cores)" if self.is_nano else "NVIDIA Tegra Orin GPU"
+            data = self._tegrastats_sample()
+            if data:
+                source = "tegrastats"
+            else:
+                load, temp = self._sysfs_gpu_load(), self._sysfs_thermal("gpu")
+                data = {k: v for k, v in (("load_percent", load), ("temperature_c", temp)) if v is not None}
+                source = "sysfs" if data else "unavailable"
+        elif shutil.which("nvidia-smi"):
+            try:
+                cmd = "nvidia-smi --query-gpu=name,utilization.gpu,temperature.gpu,power.draw --format=csv,noheader,nounits"
+                parts = [p.strip() for p in subprocess.check_output(cmd, shell=True, text=True, timeout=2).strip().splitlines()[0].split(",")]
+                device = parts[0]
+                data = {"load_percent": float(parts[1]), "temperature_c": float(parts[2]), "power_watts": float(parts[3])}
+                source = "nvidia-smi"
             except Exception:
                 pass
-
-        return {
-            "device": "Edge NPU/GPU",
-            "load_percent": 18.2,
-            "temperature_c": 41.0,
-            "power_watts": 8.5
+        if "temperature_c" not in data:
+            temp = self._sysfs_thermal("gpu") or self._sysfs_thermal("cpu") or self._sysfs_thermal("x86_pkg") or self._sysfs_thermal("soc")
+            if temp is not None:
+                data["temperature_c"], source = temp, (source if source != "unavailable" else "sysfs")
+        result = {
+            "device": device,
+            "load_percent": data.get("load_percent"),
+            "temperature_c": data.get("temperature_c"),
+            "power_watts": data.get("power_watts"),
+            "cpu_temp_c": data.get("cpu_temp_c"),
+            "source": source,
         }
+        self._gpu_cache.update({"t": now, "v": result})
+        return result
+
 
 telemetry_collector = BoardTelemetry()

@@ -2,6 +2,7 @@
 Capability sweep: does each thing NearDesk promises actually work, through the real path
 (web proxy -> cloud relay -> board)? Needs the emulator paired to some account (run onboarding first).
 """
+import re
 import sys
 import time
 
@@ -48,8 +49,8 @@ s, b = call("GET", "/v1/near/agent/credential")
 R.check("did", "verifiable credential (Ed25519)", s == 200 and has(b, "proof"), f"{s}")
 s, b = call("GET", "/v1/near/agent/economy")
 R.check("economy", "agent economy ledger", s == 200, f"{s} {str(b)[:100]}")
-s, b = call("POST", "/v1/near/agent/task", {"client_agent": "peer-agent.testnet", "service_type": "attestation_proof", "payment_near": 0.05, "params": {}})
-R.check("economy", "peer agent pays for a service (micropayment)", s == 200, f"{s} {str(b)[:140]}")
+s, b = call("POST", "/v1/near/agent/task", {"client_agent": "peer-agent.testnet", "service_type": "mpc_address_derivation", "payment_tx_hash": "11111111111111111111111111111111111111111111", "params": {}})
+R.check("economy", "a service is refused without a real on-chain payment (see flow_truth for the paid path)", s == 402, f"{s} {str(b)[:100]}")
 s, b = call("GET", "/v1/near/audit")
 R.check("audit", "on-chain audit trail endpoint", s == 200, f"{s} {str(b)[:100]}")
 
@@ -63,7 +64,13 @@ R.check("approval-gate", "it appears in the pending queue and was NOT executed y
 s, b = call("POST", f"/v1/approvals/{appr}/resolve", {"approved": True, "resolved_by": OWNER})
 xr = (b.get("payload") or {}).get("execution_result") or {}
 R.check("remote-shell", "approved command really runs on the board (real output, exit 0)", s == 200 and xr.get("exit_code") == 0 and "Linux jetson" in xr.get("output", ""), f"{xr.get('output', '')[:90]!r}")
-R.check("audit", "…and the approval is anchored on NEAR testnet", True if not b.get("id") else any(a.get("id") == b["id"] and a.get("verified_on_chain") for a in call("GET", "/v1/near/audit")[1]), "verified_on_chain")
+anchored = None
+for _ in range(15):
+    anchored = next((a for a in call("GET", "/v1/near/audit")[1] if a.get("id") == (b.get("id") or "")), None)
+    if anchored and anchored.get("status") != "pending":
+        break
+    time.sleep(3)
+R.check("audit", "…and the approval is anchored on NEAR testnet with a real transaction", bool(anchored) and anchored.get("status") == "anchored" and bool(anchored.get("tx_hash")), f"{anchored and anchored.get('status')} {anchored and (anchored.get('tx_hash') or anchored.get('reason'))}")
 s, b = call("POST", "/v1/board/terminal", {"command": "echo SHOULD_NOT_RUN > /tmp/rejected.txt"})
 rid = b.get("approval_id")
 call("POST", f"/v1/approvals/{rid}/resolve", {"approved": False, "resolved_by": OWNER})
@@ -151,7 +158,9 @@ R.check("experts", "@SecurityAuditor persona answers (non-empty, uses its angle)
 # ------------------------------------------------------------------ the agent loop: tools AND an answer
 s, b = call("POST", "/v1/chat", {"messages": [{"role": "user", "content": "What is the GPU temperature of the board right now? Answer in one sentence with the number."}], "tier": "light"})
 ans = b.get("content", "")
-R.check("agent-loop", "the agent reads its tool result and answers with the real value", b.get("agent_steps", 0) >= 1 and "41" in ans or "42" in ans, f"steps={b.get('agent_steps')} {ans[:120]!r}")
+real_temp = call("GET", "/v1/telemetry")[1].get("gpu", {}).get("temperature_c")
+ok_ans = (bool(re.search(r"\d", ans)) if real_temp is not None else bool(re.search(r"not available|unavailable|no (temperature )?(reading|sensor)|n/a|cannot|can't|unable", ans, re.I)) and "41.5" not in ans)
+R.check("agent-loop", "the agent reads its tool result and reports the real value (or that there is none)", ok_ans, f"reading={real_temp} {ans[:100]!r}")
 s, b = call("POST", "/v1/chat", {"messages": [{"role": "user", "content": "Run `date` on the board and tell me the result"}], "tier": "light"})
 R.check("agent-loop", "a command the agent proposes STOPS at the approval gate", b.get("stopped_for") == "awaiting_approval" and "approval" in b.get("content", "").lower(), f"stopped_for={b.get('stopped_for')} {b.get('content', '')[:110]!r}")
 pend = [a for a in call("GET", "/v1/approvals")[1] if "date" in json.dumps(a.get("payload", {}))]

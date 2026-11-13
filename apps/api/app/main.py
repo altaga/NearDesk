@@ -19,7 +19,7 @@ from app.near_ai.client import near_ai_client
 from app.cloudlink import cloud_link, require_local
 from app.near_chain.mpc import chain_signatures
 from app.near_chain.onchain import near_onchain
-from app.near_chain.keys import agent_keys
+from app.near_chain.keys import key_report
 from app.near_chain.audit import audit_trail
 from app.near_agent.identity import agent_identity
 from app.near_agent.services import agent_economy
@@ -138,7 +138,7 @@ class RegistryPublishRequest(BaseModel):
 class SubmitPeerTaskRequest(BaseModel):
     client_agent: str
     service_type: str
-    payment_near: float = 0.05
+    payment_tx_hash: str
     params: Dict[str, Any] = {}
 
 class ResolveDIDRequest(BaseModel):
@@ -393,11 +393,14 @@ async def list_models():
 @app.post("/v1/near/derive")
 async def derive_address(req: DeriveAddressRequest, session: Dict[str, Any] = Depends(require_session)):
     """Derive Bitcoin, Ethereum, Solana, or Base address via NEAR Chain Signatures."""
-    return chain_signatures.derive_address(
+    res = await chain_signatures.derive_address(
         chain=req.chain,
         derivation_path=req.derivation_path,
         custom_account_id=req.account_id
     )
+    if res.get("error"):
+        raise HTTPException(status_code=502, detail=res["error"])
+    return res
 
 @app.post("/v1/near/intents/quote")
 async def intent_quote(req: IntentQuoteRequest, session: Dict[str, Any] = Depends(require_session)):
@@ -437,9 +440,9 @@ async def broadcast_test(session: Dict[str, Any] = Depends(require_owner)):
     )
 
 @app.get("/v1/near/fencing")
-async def get_fencing():
-    """Status of Scoped FunctionCall Keys and wallet gas allowance guardrails."""
-    return agent_keys.get_active_fencing_status()
+async def get_fencing(session: Dict[str, Any] = Depends(require_session)):
+    """The access keys the board's accounts really have on chain (what each key could do)."""
+    return await key_report()
 
 @app.get("/v1/near/audit")
 async def get_audit_trail():
@@ -454,6 +457,8 @@ async def get_agent_profile():
 @app.get("/v1/near/agent/did")
 async def get_agent_did_document():
     """W3C-compliant DID Document (did:near:<account_id>) for this autonomous agent."""
+    for chain in ("ethereum", "solana", "bitcoin"):
+        await chain_signatures.derive_address(chain, "1")  # fills the cache with the real derived addresses
     return agent_did.generate_did_document()
 
 @app.get("/v1/near/agent/credential")
@@ -490,13 +495,21 @@ async def get_agent_economy():
 
 @app.post("/v1/near/agent/task")
 async def submit_peer_task(req: SubmitPeerTaskRequest):
-    """Process a paid edge task submitted by a peer NEAR agent with micro-payment."""
-    return agent_economy.submit_task(
-        client_agent=req.client_agent,
-        service_type=req.service_type,
-        payment_near=req.payment_near,
-        params=req.params
-    )
+    """
+    A peer agent buys a service. The payment is the credential: it must be a real NEAR transfer from
+    `client_agent` to this board that the chain confirms, and it buys one job, once.
+    """
+    from app.near_agent.services import PaymentError
+
+    try:
+        return await agent_economy.submit_task(
+            client_agent=req.client_agent.strip(),
+            service_type=req.service_type,
+            payment_tx_hash=req.payment_tx_hash.strip(),
+            params=req.params,
+        )
+    except PaymentError as exc:
+        raise HTTPException(status_code=402, detail=str(exc))
 
 # -------------------------------------------------------------
 # Chat & Approval Gates

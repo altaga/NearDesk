@@ -235,13 +235,15 @@ class ChatEngine:
         # Telemetry
         if any(w in lower for w in ["metrics", "cpu", "gpu", "ram", "temp", "hardware"]):
             metrics = telemetry_collector.get_metrics()
+            g = metrics['gpu']
+            _fmt = lambda v, unit: 'not available on this board' if v is None else f'{v}{unit}'
             content = (
                 f"### NearDesk Hardware Telemetry\n\n"
                 f"- **Node:** `{metrics['board_type']}`\n"
                 f"- **CPU Load:** `{metrics['cpu_percent']}%`\n"
                 f"- **RAM:** `{metrics['memory']['used_mb']} MB / {metrics['memory']['total_mb']} MB ({metrics['memory']['percent']}%)`\n"
-                f"- **GPU / NPU:** `{metrics['gpu']['device']}` ({metrics['gpu']['load_percent']}%)\n"
-                f"- **Temperature:** `{metrics['gpu']['temperature_c']}°C` | **Power:** `{metrics['gpu']['power_watts']}W`"
+                f"- **GPU / NPU:** `{g['device'] or 'not detected'}` ({_fmt(g['load_percent'], '%')})\n"
+                f"- **Temperature:** `{_fmt(g['temperature_c'], ' °C')}` | **Power:** `{_fmt(g['power_watts'], ' W')}`  (source: {g['source']})"
             )
             return {"content": content, "tools": [{"tool": "get_board_metrics", "output": metrics}]}
 
@@ -270,15 +272,17 @@ class ChatEngine:
             elif "base" in lower:
                 chain = "base"
             
-            res = chain_signatures.derive_address(chain=chain, derivation_path="1")
+            res = await chain_signatures.derive_address(chain=chain, derivation_path="1")
+            if res.get("error"):
+                return {"content": f"I could not derive that address: {res['error']}", "tools": [{"tool": "near_derive_address", "output": res}]}
             content = (
-                f"### NEAR Chain Signatures Derived Address\n\n"
+                "### NEAR Chain Signatures Derived Address\n\n"
                 f"- **Foreign Network:** `{res['chain'].upper()}`\n"
                 f"- **Derived Address:** `{res['derived_address']}`\n"
-                f"- **Root NEAR Account:** `{res['near_account']}`\n"
+                f"- **Controlled by NEAR account:** `{res['near_account']}` (this board)\n"
                 f"- **Derivation Path:** `{res['derivation_path']}`\n"
                 f"- **MPC Contract:** `{res['mpc_contract']}`\n\n"
-                f"This address is controlled entirely by your NEAR account via decentralized MPC threshold signatures."
+                "The key behind this address is derived by the NEAR MPC network for this board's account; only this account can ask it to sign."
             )
             return {"content": content, "tools": [{"tool": "near_derive_address", "output": res}]}
 

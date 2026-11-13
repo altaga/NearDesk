@@ -1,78 +1,53 @@
-import hashlib
+"""
+Access keys of the accounts this board uses, read from the chain.
+
+A NEAR account's power is its access keys: a FullAccess key can move every token and delete the account,
+a FunctionCall key can only call named methods of one contract with a capped gas allowance. This reports
+what is really on chain for each account, so the operator sees what could happen, not what we hope.
+"""
+
 import time
-from typing import Dict, Any, List, Optional
-from pydantic import BaseModel, Field
+from typing import Any, Dict, List
+
+from app.board.keys import board_key
 from app.config import settings
+from app.near_chain.onchain import near_onchain, post_rpc
 
-class ScopedKeyInfo(BaseModel):
-    public_key: str
-    receiver_id: str
-    method_names: List[str]
-    allowance_near: float
-    spent_allowance_near: float = 0.0
-    created_at: float = Field(default_factory=time.time)
-    is_active: bool = True
+YOCTO = 10**24
 
-class AgentKeyFencingManager:
-    """
-    Manages NEAR FunctionCall Access Keys for the agent.
-    Restricts agent keys to specific smart contracts (e.g., v1.signer) and allowances (e.g., 2 NEAR).
-    Guarantees the agent CANNOT transfer master account funds or delete contracts.
-    """
 
-    def __init__(self):
-        self._keys: Dict[str, ScopedKeyInfo] = {}
-        self._init_default_scoped_key()
+async def _access_keys(account_id: str) -> Dict[str, Any]:
+    data = await post_rpc(settings.NEAR_RPC_URL, {
+        "jsonrpc": "2.0", "id": "neardesk-keys", "method": "query",
+        "params": {"request_type": "view_access_key_list", "finality": "final", "account_id": account_id},
+    })
+    if data is None:
+        return {"account_id": account_id, "reachable": False, "exists": None, "keys": []}
+    result = data.get("result") or {}
+    if "keys" not in result:
+        return {"account_id": account_id, "reachable": True, "exists": False, "keys": []}
+    keys: List[Dict[str, Any]] = []
+    for k in result["keys"]:
+        perm = k.get("access_key", {}).get("permission")
+        if perm == "FullAccess":
+            keys.append({"public_key": k["public_key"], "kind": "full_access"})
+        elif isinstance(perm, dict) and "FunctionCall" in perm:
+            fc = perm["FunctionCall"]
+            allowance = fc.get("allowance")
+            keys.append({
+                "public_key": k["public_key"], "kind": "function_call", "receiver_id": fc.get("receiver_id"),
+                "method_names": fc.get("method_names") or [],
+                "allowance_near": round(int(allowance) / YOCTO, 4) if allowance is not None else None,
+            })
+    return {"account_id": account_id, "reachable": True, "exists": True, "keys": keys}
 
-    def _init_default_scoped_key(self):
-        """Initial default scoped key for NearDesk edge operations."""
-        default_pub = "ed25519:6EUtPV794ed67d9fe6e17f1e5f36b01b441eafee9"
-        self._keys[default_pub] = ScopedKeyInfo(
-            public_key=default_pub,
-            receiver_id=settings.NEAR_MPC_CONTRACT_ID,
-            method_names=["sign", "public_key"],
-            allowance_near=2.5,
-            spent_allowance_near=0.18,
-            created_at=time.time(),
-            is_active=True
-        )
 
-    def get_scoped_keys(self) -> List[ScopedKeyInfo]:
-        return list(self._keys.values())
-
-    def get_active_fencing_status(self) -> Dict[str, Any]:
-        """Returns visual metering of the agent's on-chain security boundary."""
-        keys = self.get_scoped_keys()
-        primary_key = keys[0] if keys else None
-
-        allowance = primary_key.allowance_near if primary_key else 0.0
-        spent = primary_key.spent_allowance_near if primary_key else 0.0
-        remaining = max(0.0, allowance - spent)
-        pct = (spent / allowance * 100.0) if allowance > 0 else 0.0
-
-        return {
-            "account_id": settings.NEAR_ACCOUNT_ID or "neardesk-operator.testnet",
-            "security_mode": "Scoped FunctionCall Access Key (Restricted)",
-            "master_key_protected": True,
-            "can_delete_account": False,
-            "can_transfer_all_funds": False,
-            "allowed_contracts": [settings.NEAR_MPC_CONTRACT_ID, "intents.near"],
-            "allowed_methods": ["sign", "public_key", "swap_intent"],
-            "gas_allowance_near": round(allowance, 3),
-            "spent_allowance_near": round(spent, 3),
-            "remaining_allowance_near": round(remaining, 3),
-            "allowance_used_pct": round(pct, 1),
-            "primary_key": primary_key.public_key if primary_key else "None"
-        }
-
-    def simulate_key_spend(self, amount_near: float = 0.05) -> bool:
-        keys = self.get_scoped_keys()
-        if not keys:
-            return False
-        k = keys[0]
-        if k.spent_allowance_near + amount_near > k.allowance_near:
-            return False
-        k.spent_allowance_near = round(k.spent_allowance_near + amount_near, 4)
-        return True
-
-agent_keys = AgentKeyFencingManager()
+async def key_report() -> Dict[str, Any]:
+    """The access keys of the board's own account and of the relayer ("station") account that pays for anchoring."""
+    accounts = []
+    for role, account in (("board wallet", board_key.account_id), ("relayer (pays gas for anchoring and registration)", near_onchain.account_id)):
+        info = await _access_keys(account)
+        info["role"] = role
+        info["full_access_keys"] = sum(1 for k in info["keys"] if k["kind"] == "full_access")
+        accounts.append(info)
+    return {"network": settings.NEAR_NETWORK, "accounts": accounts, "checked_at": time.time()}

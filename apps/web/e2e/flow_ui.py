@@ -55,13 +55,15 @@ with sync_playwright() as p:
 
     # ---------------------------------------------------------------- header: live board data through the cloud
     t = text(page)
-    R.check("header", "live telemetry from the board shows in the header", bool(re.search(r"CPU \d+%.*RAM [\d.]+ GB.*TEMP \d+", t)), re.search(r"CPU.*PWR [\d.]+W", t).group(0) if re.search(r"CPU.*PWR [\d.]+W", t) else t[:100])
+    R.check("header", "live telemetry from the board shows in the header", bool(re.search(r"CPU \d+%.*RAM [\d.]+ GB.*TEMP (\d+|—)", t)), re.search(r"CPU.*PWR [\d.]+W", t).group(0) if re.search(r"CPU.*PWR [\d.]+W", t) else t[:100])
     R.check("header", "the header shows the testnet RPC (not mainnet) for a testnet session", "rpc.testnet.fastnear.com" in t, re.search(r"RPC \S+", t).group(0) if re.search(r"RPC \S+", t) else "")
 
     # ---------------------------------------------------------------- chat
     view(page, "Chat")
     reply = chat_send(page, "What is the GPU temperature of the board right now? One sentence with the number.")
-    R.check("chat-ui", "Nova answers with the live temperature from the board", bool(re.search(r"\d+(\.\d)?\s*°C", reply)), reply[:100])
+    real_temp = api(BOARD, "GET", "/v1/telemetry", sess["token"])[1].get("gpu", {}).get("temperature_c")
+    honest = bool(re.search(r"\d+(\.\d)?\s*°C", reply)) if real_temp is not None else bool(re.search(r"not available|unavailable|no (temperature )?(reading|sensor)|n/a|cannot|can't|unable", reply, re.I)) and "41.5" not in reply
+    R.check("chat-ui", "Nova reports the board's real temperature, or says there is no reading (never an invented one)", honest, f"board reading={real_temp} reply={reply[:90]}")
     shot(page, "ui_chat_answer")
     page.get_by_role("radio", name=re.compile("smart", re.I)).click()
     reply = chat_send(page, "Reply with the single word: pong")

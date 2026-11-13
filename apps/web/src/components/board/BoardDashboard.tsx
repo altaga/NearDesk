@@ -139,8 +139,8 @@ export const BoardDashboard: React.FC = () => {
             <Zap className="w-3 h-3 text-[#00EC97]" />
           </div>
           <div className="flex items-baseline gap-1">
-            <span className="text-xl font-semibold text-[#EDEDEF]">{health ? health.gpu.load_percent.toFixed(1) : "—"}%</span>
-            <span className="text-[10px] text-[#555C6E] truncate">{health?.gpu.device || "—"}</span>
+            <span className="text-xl font-semibold text-[#EDEDEF]">{health?.gpu.load_percent != null ? `${health.gpu.load_percent.toFixed(1)}%` : "—"}</span>
+            <span className="text-[10px] text-[#555C6E] truncate">{health?.gpu.device || "no GPU reading"}</span>
           </div>
           <div className="w-full bg-[#14171E] h-1.5 rounded-full overflow-hidden mt-0.5">
             <div
@@ -158,10 +158,10 @@ export const BoardDashboard: React.FC = () => {
           </div>
           <div className="flex items-baseline justify-between">
             <div className="flex items-baseline gap-1">
-              <span className="text-xl font-semibold text-[#EDEDEF]">{health ? health.thermals.cpu_temp_c.toFixed(0) : "—"}°C</span>
+              <span className="text-xl font-semibold text-[#EDEDEF]">{health?.thermals.cpu_temp_c != null ? `${health.thermals.cpu_temp_c.toFixed(0)}°C` : "—"}</span>
               <span className="text-[10px] text-[#00EC97]">{health?.thermals.thermal_status || "—"}</span>
             </div>
-            <span className="text-[10px] text-[#7E8492]">{health ? health.power.watts.toFixed(1) : "—"} W</span>
+            <span className="text-[10px] text-[#7E8492]">{health?.power.watts != null ? `${health.power.watts.toFixed(1)} W` : "— W"}</span>
           </div>
           <div className="flex items-center justify-between text-[9px] text-[#555C6E] mt-0.5">
             <span>NV Power Mode:</span>

@@ -18,9 +18,9 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({ telemetry, network =
   const ram = known
     ? `${(telemetry!.memory.used_mb / 1024).toFixed(1)} GB (${telemetry!.memory.percent}%)`
     : "—";
-  const gpu = known ? `${telemetry!.gpu.load_percent.toFixed(0)}%` : "—";
-  const temp = known ? `${telemetry!.gpu.temperature_c.toFixed(0)}°C` : "—";
-  const watts = known ? `${telemetry!.gpu.power_watts.toFixed(1)}W` : "—";
+  const gpu = known && telemetry!.gpu.load_percent != null ? `${telemetry!.gpu.load_percent.toFixed(0)}%` : "—";
+  const temp = known && telemetry!.gpu.temperature_c != null ? `${telemetry!.gpu.temperature_c.toFixed(0)}°C` : "—";
+  const watts = known && telemetry!.gpu.power_watts != null ? `${telemetry!.gpu.power_watts.toFixed(1)}W` : "—";
 
   return (
     <div

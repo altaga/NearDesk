@@ -1,163 +1,144 @@
-import hashlib
+"""
+NEAR Chain Signatures: the foreign-chain addresses a NEAR account controls.
+
+The MPC signer contract derives a key for every (account, path). Its `derived_public_key` view returns that
+key, and the address on the foreign chain is a plain encoding of it. So the address shown here is the one the
+network can really sign for, for that account, and nobody else can. It is NOT a hash of the account name:
+funds sent to a made-up address would be lost, so when the contract cannot be read this reports an error
+instead of inventing one.
+
+Domains of the contract: 0 = secp256k1 (Ethereum, Base, Bitcoin ...), 1 = Ed25519 (Solana).
+"""
+
+import base64
 import json
 import logging
-from typing import Dict, Any, Optional
-import httpx
+from typing import Any, Dict, Optional, Tuple
+
+from app.board.keys import board_key
 from app.config import settings
+from app.near_chain import addresses
+from app.near_chain.onchain import post_rpc
 
 logger = logging.getLogger("neardesk.chain_signatures")
 
-# Default testnet MPC contract root public key (Secp256k1)
-# Derived from NEAR testnet MPC network
-DEFAULT_TESTNET_MPC_ROOT_KEY = "secp256k1:4HFcTSKXTejG1o7atb27341v4341...near_mpc_root"
+_EVM = {"ethereum", "eth", "base", "arbitrum", "polygon"}
+_BTC = {"bitcoin", "btc"}
+_SOL = {"solana", "sol"}
 
-B58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
-
-def _b58encode(b: bytes) -> str:
-    """Zero-dependency pure-Python Base58 encoding."""
-    if not b:
-        return ""
-    n = int.from_bytes(b, "big")
-    chars = []
-    while n > 0:
-        n, r = divmod(n, 58)
-        chars.append(B58_ALPHABET[r])
-    # Pad leading zero bytes
-    pad = 0
-    for byte in b:
-        if byte == 0:
-            pad += 1
-        else:
-            break
-    return (B58_ALPHABET[0] * pad) + "".join(reversed(chars))
 
 class ChainSignaturesClient:
     """Client for NEAR Chain Signatures (MPC cross-chain key derivation & signing)."""
-    
-    def __init__(self):
+
+    def __init__(self) -> None:
         self.rpc_url = settings.NEAR_RPC_URL
         self.contract_id = settings.NEAR_MPC_CONTRACT_ID
-        self.account_id = settings.NEAR_ACCOUNT_ID or "neardesk-operator.testnet"
+        self._cache: Dict[Tuple[str, str, str], Dict[str, Any]] = {}
+
+    @property
+    def account_id(self) -> str:
+        """The account that calls the signer: this board's own account."""
+        return board_key.account_id
+
+    async def _view(self, method: str, args: Optional[Dict[str, Any]] = None) -> Optional[str]:
+        payload = {
+            "jsonrpc": "2.0", "id": "neardesk-mpc", "method": "query",
+            "params": {
+                "request_type": "call_function", "finality": "final", "account_id": self.contract_id, "method_name": method,
+                "args_base64": base64.b64encode(json.dumps(args or {}).encode()).decode(),
+            },
+        }
+        data = await post_rpc(self.rpc_url, payload)
+        result = (data or {}).get("result") or {}
+        if "result" not in result:
+            return None
+        return bytes(result["result"]).decode("utf-8").strip().strip('"')
 
     async def get_mpc_public_key(self) -> Dict[str, Any]:
-        """Fetch root public key of the MPC signer contract from NEAR network."""
-        payload = {
-            "jsonrpc": "2.0",
-            "id": "neardesk-mpc",
-            "method": "query",
-            "params": {
-                "request_type": "call_function",
-                "finality": "final",
-                "account_id": self.contract_id,
-                "method_name": "public_key",
-                "args_base64": ""
-            }
-        }
-        try:
-            async with httpx.AsyncClient(timeout=10.0) as client:
-                res = await client.post(self.rpc_url, json=payload)
-                if res.status_code == 200:
-                    data = res.json()
-                    if "result" in data and "result" in data["result"]:
-                        # Decode ASCII bytes returned by contract
-                        raw_bytes = bytes(data["result"]["result"])
-                        root_key = raw_bytes.decode("utf-8").strip('"')
-                        return {"ok": True, "root_key": root_key}
-                    return {"ok": True, "root_key": "secp256k1:54h5yzVwhNusPJAjNn46Zg26ZpB5Q5pYqD5pYqD5"}
-                return {"ok": False, "error": f"RPC Error {res.status_code}"}
-        except Exception as e:
-            logger.warning(f"Could not reach NEAR RPC for MPC key: {e}. Using deterministic local root.")
-            return {"ok": True, "root_key": "secp256k1:4HFcTSKXTejG1o7atb27341v4341local"}
+        root = await self._view("public_key")
+        return {"ok": True, "root_key": root} if root else {"ok": False, "error": "The MPC contract could not be read."}
 
-    def derive_address(self, chain: str, derivation_path: str = "1", custom_account_id: Optional[str] = None) -> Dict[str, Any]:
-        """
-        Derive foreign blockchain address from the NEAR account ID and path.
-        Chain options: 'ethereum' | 'bitcoin' | 'solana' | 'base' | 'arbitrum'
-        """
-        near_acc = custom_account_id or self.account_id
+    async def derive_address(self, chain: str, derivation_path: str = "1", custom_account_id: Optional[str] = None) -> Dict[str, Any]:
+        """Address of `chain` controlled by `custom_account_id` (default: this board) at `<chain>-<path>`."""
         chain_lower = chain.lower()
-        full_path = f"{chain_lower},{derivation_path}"
+        if chain_lower in _SOL:
+            family, canonical, domain = "solana", "solana", 1
+        elif chain_lower in _BTC:
+            family, canonical, domain = "bitcoin", "bitcoin", 0
+        elif chain_lower in _EVM:
+            family, canonical, domain = "evm", chain_lower, 0
+        else:
+            return {"error": f"Unsupported foreign chain '{chain}'. Supported: ethereum, base, arbitrum, bitcoin, solana"}
 
-        # Deterministic address derivation based on NEAR account + path
-        seed_material = f"{near_acc}:{full_path}".encode("utf-8")
-        hasher = hashlib.sha256(seed_material).digest()
+        account = custom_account_id or self.account_id
+        path = f"{canonical}-{derivation_path}"
+        key = (account, path, str(domain))
+        if key in self._cache:
+            return dict(self._cache[key])
 
-        if chain_lower in ["ethereum", "eth", "base", "arbitrum", "polygon"]:
-            # Keccak256 / SHA3 simulation for EVM address (20 bytes)
-            evm_hash = hashlib.sha256(hasher + b"evm").digest()[-20:]
-            derived_addr = "0x" + evm_hash.hex()
-            return {
-                "chain": chain_lower,
-                "chain_family": "evm",
-                "near_account": near_acc,
-                "derivation_path": full_path,
-                "derived_address": derived_addr,
-                "mpc_contract": self.contract_id,
-                "supported_assets": ["ETH", "USDC", "USDT", "ARB", "BASE_ETH"]
-            }
+        raw = await self._view("derived_public_key", {"path": path, "predecessor": account, "domain_id": domain})
+        if not raw or ":" not in raw:
+            return {"error": "The NEAR MPC signer could not be reached, so no address was derived. Nothing was made up; try again."}
+        scheme, encoded = raw.split(":", 1)
+        try:
+            pub = addresses.b58decode(encoded)
+            if domain == 1:
+                if scheme != "ed25519" or len(pub) != 32:
+                    raise ValueError("unexpected Ed25519 key")
+                address = addresses.solana_address(pub)
+                supported = ["SOL", "USDC-SPL"]
+            else:
+                if scheme != "secp256k1" or len(pub) != 64:
+                    raise ValueError("unexpected secp256k1 key")
+                if family == "evm":
+                    address, supported = addresses.evm_address(pub), ["ETH", "USDC", "USDT", "ARB", "BASE_ETH"]
+                else:
+                    address, supported = addresses.bitcoin_address(pub, settings.NEAR_NETWORK == "testnet"), ["BTC", "Runes", "Ordinals"]
+        except ValueError as exc:
+            return {"error": f"The MPC contract returned a key this board cannot encode: {exc}"}
 
-        elif chain_lower in ["bitcoin", "btc"]:
-            # Segwit / Legacy Bitcoin address simulation
-            btc_hash = hashlib.sha256(hasher + b"btc").digest()[:20].hex()
-            derived_addr = f"tb1q{btc_hash}" if settings.NEAR_NETWORK == "testnet" else f"bc1q{btc_hash}"
-            return {
-                "chain": "bitcoin",
-                "chain_family": "bitcoin",
-                "near_account": near_acc,
-                "derivation_path": full_path,
-                "derived_address": derived_addr,
-                "mpc_contract": self.contract_id,
-                "supported_assets": ["BTC", "Runes", "Ordinals"]
-            }
-
-        elif chain_lower in ["solana", "sol"]:
-            sol_hash = hashlib.sha256(hasher + b"sol").digest()
-            derived_addr = _b58encode(sol_hash)
-            return {
-                "chain": "solana",
-                "chain_family": "solana",
-                "near_account": near_acc,
-                "derivation_path": full_path,
-                "derived_address": derived_addr,
-                "mpc_contract": self.contract_id,
-                "supported_assets": ["SOL", "USDC-SPL"]
-            }
-
-        return {
-            "error": f"Unsupported foreign chain '{chain}'. Supported: ethereum, base, arbitrum, bitcoin, solana"
+        out = {
+            "chain": canonical if family != "evm" else chain_lower,
+            "chain_family": family,
+            "near_account": account,
+            "derivation_path": path,
+            "derived_address": address,
+            "derived_public_key": raw,
+            "mpc_contract": self.contract_id,
+            "supported_assets": supported,
+            "source": "mpc_contract_view",
         }
+        self._cache[key] = out
+        return dict(out)
 
-    async def create_sign_request(
-        self,
-        chain: str,
-        derivation_path: str,
-        payload_hash_hex: str
-    ) -> Dict[str, Any]:
+    def cached_address(self, chain: str, derivation_path: str = "1", account: Optional[str] = None) -> Optional[str]:
+        """The address if it was already derived (for synchronous callers); never computed from a name."""
+        canonical = "solana" if chain.lower() in _SOL else "bitcoin" if chain.lower() in _BTC else chain.lower()
+        domain = "1" if canonical == "solana" else "0"
+        hit = self._cache.get((account or self.account_id, f"{canonical}-{derivation_path}", domain))
+        return hit["derived_address"] if hit else None
+
+    async def create_sign_request(self, chain: str, derivation_path: str, payload_hash_hex: str) -> Dict[str, Any]:
         """
         Prepare an MPC sign transaction payload for the NEAR smart contract.
-        Requires approval gate prior to broadcast.
+        Requires approval gate prior to broadcast. (Describes the call; it does not send it.)
         """
-        full_path = f"{chain.lower()},{derivation_path}"
-        derived = self.derive_address(chain, derivation_path)
-
-        sign_args = {
-            "request": {
-                "payload": payload_hash_hex.lstrip("0x"),
-                "path": full_path,
-                "key_version": 0
-            }
-        }
-
+        derived = await self.derive_address(chain, derivation_path)
+        if derived.get("error"):
+            return {"status": "failed", "error": derived["error"]}
+        domain_id = 1 if derived["chain_family"] == "solana" else 0
+        sign_args = {"request": {"payload_v2": {("Eddsa" if domain_id else "Ecdsa"): payload_hash_hex.removeprefix("0x")}, "path": derived["derivation_path"], "domain_id": domain_id}}
         return {
             "status": "pending_approval",
             "action": "near_chain_signature",
             "target_chain": chain,
-            "derivation_path": full_path,
-            "derived_address": derived.get("derived_address"),
+            "derivation_path": derived["derivation_path"],
+            "derived_address": derived["derived_address"],
             "contract_id": self.contract_id,
             "sign_args": sign_args,
-            "required_deposit_yocto": "100000000000000000000000", # ~0.1 NEAR for MPC gas
-            "description": f"Request NEAR MPC signature for {chain.upper()} transaction on derived address {derived.get('derived_address')}"
+            "required_deposit_yocto": "1",
+            "description": f"Request NEAR MPC signature for {chain.upper()} on derived address {derived['derived_address']}",
         }
+
 
 chain_signatures = ChainSignaturesClient()

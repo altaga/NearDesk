@@ -57,17 +57,18 @@ class NearAgentDIDResolver:
             "publicKeyMultibase": board_key.multibase,
             "publicKeyNear": board_key.public_b58,
         }]
-        # Chain Signatures keys are derived from the station account that holds the MPC root, not
-        # from this board's key: they are listed under that account's DID, not as the board's own.
+        # Foreign-chain addresses this board controls through NEAR Chain Signatures (derived by the MPC
+        # contract for the board's own account). Listed only when really derived: never made up.
         for chain in ("ethereum", "solana", "bitcoin"):
-            derived = chain_signatures.derive_address(chain, "1", station)
-            methods.append({
-                "id": f"{did_uri}#mpc-{chain}-1",
-                "type": "BlockchainAccountId",
-                "controller": f"did:near:{station}",
-                "blockchainAccountId": derived.get("derived_address", ""),
-                "note": f"derived by NEAR Chain Signatures from {station}",
-            })
+            address = chain_signatures.cached_address(chain, "1")
+            if address:
+                methods.append({
+                    "id": f"{did_uri}#mpc-{chain}-1",
+                    "type": "BlockchainAccountId",
+                    "controller": did_uri,
+                    "blockchainAccountId": address,
+                    "note": f"derived for {board_key.account_id} by the NEAR MPC signer",
+                })
 
         return {
             "@context": [

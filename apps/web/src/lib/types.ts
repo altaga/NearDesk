@@ -14,10 +14,11 @@ export interface TelemetryData {
     percent: number;
   };
   gpu: {
-    device: string;
-    load_percent: number;
-    temperature_c: number;
-    power_watts: number;
+    device: string | null;
+    load_percent: number | null;
+    temperature_c: number | null;
+    power_watts: number | null;
+    source?: string;
   };
   status: string;
 }
@@ -192,19 +193,27 @@ export interface ChatMessage {
   timestamp: number;
 }
 
-export interface KeyFencingStatus {
+export interface AccessKeyInfo {
+  public_key: string;
+  kind: "full_access" | "function_call";
+  receiver_id?: string;
+  method_names?: string[];
+  allowance_near?: number | null;
+}
+
+export interface KeyFencingAccount {
   account_id: string;
-  security_mode: string;
-  master_key_protected: boolean;
-  can_delete_account: boolean;
-  can_transfer_all_funds: boolean;
-  allowed_contracts: string[];
-  allowed_methods: string[];
-  gas_allowance_near: number;
-  spent_allowance_near: number;
-  remaining_allowance_near: number;
-  allowance_used_pct: number;
-  primary_key: string;
+  role: string;
+  reachable: boolean;
+  exists: boolean | null;
+  keys: AccessKeyInfo[];
+  full_access_keys: number;
+}
+
+export interface KeyFencingStatus {
+  network: string;
+  accounts: KeyFencingAccount[];
+  checked_at: number;
 }
 
 export interface AuditEntry {
@@ -213,9 +222,11 @@ export interface AuditEntry {
   title: string;
   operator: string;
   payload_hash: string;
-  tx_hash: string;
-  block_height: number;
-  explorer_url: string;
+  status: "pending" | "anchored" | "not_anchored";
+  tx_hash: string | null;
+  explorer_url: string | null;
+  block_hash: string | null;
+  reason: string | null;
   timestamp: number;
   verified_on_chain: boolean;
 }
@@ -243,11 +254,15 @@ export interface AgentProfile {
 }
 
 export interface AgentEconomyMetrics {
+  receiving_account: string;
+  network: string;
   total_earned_near: number;
   total_tasks_fulfilled: number;
   active_services: Array<{
     name: string;
+    key: string;
     fee_near: number;
+    params: string;
   }>;
   recent_tasks: Array<{
     task_id: string;
@@ -370,19 +385,20 @@ export interface BoardHealthDetail {
     percent: number;
   };
   thermals: {
-    cpu_temp_c: number;
-    gpu_temp_c: number;
-    thermal_status: string;
+    cpu_temp_c: number | null;
+    gpu_temp_c: number | null;
+    thermal_status: string | null;
   };
   power: {
-    watts: number;
+    watts: number | null;
     mode: string;
   };
   gpu: {
-    device: string;
-    load_percent: number;
-    temperature_c: number;
-    power_watts: number;
+    device: string | null;
+    load_percent: number | null;
+    temperature_c: number | null;
+    power_watts: number | null;
+    source?: string;
   };
 }
 

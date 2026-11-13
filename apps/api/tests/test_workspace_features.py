@@ -172,3 +172,74 @@ def test_mcp_manages_experts_end_to_end():
     assert call("experts_create", {"name": "!", "angle": "a", "method": "m"}).get("isError")
     assert "Deleted" in call("experts_delete", {"name": "UnitExpert"})["content"][0]["text"]
     assert mcp.handle({"jsonrpc": "2.0", "id": 2, "method": "nope"})["error"]["code"] == -32601
+
+
+# ------------------------------------------------------------------ nothing on the chain side is made up
+def test_address_encodings_match_published_vectors():
+    from app.near_chain import addresses as a
+
+    assert a.keccak256(b"").hex() == "c5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470"
+    assert a.ripemd160(b"abc").hex() == "8eb208f7e05d987a9b044a8e98c6b087f15a0bfc"
+    gx = bytes.fromhex("79BE667EF9DCBBAC55A06295CE870B07029BFCDB2DCE28D959F2815B16F81798")
+    gy = bytes.fromhex("483ADA7726A3C4655DA4FBFC0E1108A8FD17B448A68554199C47D08FFB10D4B8")
+    assert a.evm_address(gx + gy) == "0x7E5F4552091A69125d5DfCb7b8C2659029395Bdf"          # private key 1
+    assert a.bitcoin_address(gx + gy, testnet=False) == "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4"  # BIP-173
+
+
+def test_derivation_never_invents_an_address_when_the_contract_is_unreachable(monkeypatch):
+    from app.near_chain.mpc import ChainSignaturesClient
+
+    client = ChainSignaturesClient()
+
+    async def unreachable(*_a, **_k):
+        return None
+
+    monkeypatch.setattr(client, "_view", unreachable)
+    res = asyncio.run(client.derive_address("ethereum", "1"))
+    assert "error" in res and "derived_address" not in res
+
+
+def test_telemetry_reports_none_not_plausible_constants():
+    from app.board.telemetry import BoardTelemetry
+
+    t = BoardTelemetry()
+    t.is_jetson = False
+    monkey_which = __import__("shutil").which
+    __import__("shutil").which = lambda *_a, **_k: None   # no nvidia-smi, no tegrastats
+    try:
+        t._gpu_cache["v"] = None
+        gpu = t._get_gpu_metrics()
+    finally:
+        __import__("shutil").which = monkey_which
+    assert gpu["load_percent"] is None and gpu["power_watts"] is None
+    assert gpu["temperature_c"] not in (41.5, 41.0, 42.0)
+
+
+def test_unpaid_or_unknown_payments_buy_nothing():
+    from app.near_agent.services import AgentEconomyService, PaymentError
+
+    svc = AgentEconomyService()
+    svc._tasks = []
+    for bad in ("not-a-hash", "1" * 10):
+        with pytest.raises(PaymentError):
+            asyncio.run(svc.verify_payment(bad, "x.testnet", 0.05))
+    assert svc.get_economy_metrics()["total_earned_near"] == 0
+
+
+def test_audit_entry_without_funds_says_not_anchored(monkeypatch):
+    from app.near_chain import audit
+    from app.near_chain.onchain import near_onchain
+
+    async def broke(*_a, **_k):
+        return {"exists": False, "balance_near": 0}
+
+    monkeypatch.setattr(near_onchain, "get_account_status", broke)
+    trail = audit.OnChainAuditTrail()
+
+    async def go():
+        entry = trail.record_action("a1", "shell_execution", "t", "op", {"command": "x"})
+        await asyncio.sleep(0.2)
+        return entry
+
+    entry = asyncio.run(go())
+    assert entry.status == "not_anchored" and entry.tx_hash is None and entry.verified_on_chain is False and "no funds" in entry.reason

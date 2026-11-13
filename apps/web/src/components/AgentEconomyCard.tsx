@@ -14,8 +14,8 @@ export const AgentEconomyCard: React.FC = () => {
     });
   }, []);
 
-  const earned = economy?.total_earned_near ?? 0.45;
-  const count = economy?.total_tasks_fulfilled ?? 3;
+  const earned = economy?.total_earned_near ?? 0;
+  const count = economy?.total_tasks_fulfilled ?? 0;
 
   return (
     <div className="bg-[#101216] border border-[#1E222A] rounded p-4 flex flex-col gap-3">
@@ -33,7 +33,7 @@ export const AgentEconomyCard: React.FC = () => {
       </div>
 
       <p className="text-[11px] text-[#7E8492] leading-relaxed">
-        Peer agents compensate this Jetson node in NEAR for edge inference, TEE attestation verification, and MPC signing.
+        Other agents can buy these services from this board by paying in NEAR. A payment counts only after the chain confirms it, and it buys one job, once. Earnings start at zero.
       </p>
 
       {/* Revenue Stat Box */}
@@ -56,10 +56,24 @@ export const AgentEconomyCard: React.FC = () => {
         </div>
       </div>
 
+      {economy && (
+        <div className="flex flex-col gap-1.5 text-[10px] font-mono" data-testid="economy-services">
+          <span className="text-[10px] uppercase tracking-wider text-[#525866]">Pay to this account on {economy.network}</span>
+          <code className="break-all bg-[#090A0D] border border-[#1A1D24] rounded px-2 py-1.5 text-[#EDEDEF] select-all">{economy.receiving_account}</code>
+          {economy.active_services.map((svc) => (
+            <div key={svc.key} className="flex items-center justify-between text-[#9CA3AF]">
+              <span>{svc.name} <span className="text-[#555C6E]">({svc.params})</span></span>
+              <span className="text-[#00EC97]">{svc.fee_near} NEAR</span>
+            </div>
+          ))}
+        </div>
+      )}
+
       {/* Recent Peer Inflows */}
       <div className="flex flex-col gap-1.5 pt-1">
         <span className="text-[10px] font-mono uppercase tracking-wider text-[#525866]">Recent Micro-Payments</span>
         <div className="flex flex-col gap-1.5 max-h-48 overflow-y-auto pr-0.5">
+          {economy && economy.recent_tasks.length === 0 && <div className="text-[10px] text-[#555C6E]">No payments yet.</div>}
           {economy?.recent_tasks?.map((t) => (
             <div
               key={t.task_id}
