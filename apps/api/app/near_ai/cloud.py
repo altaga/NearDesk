@@ -88,5 +88,33 @@ class CloudGateway:
         except Exception:
             return None
 
+    async def attestation(self, token: Optional[str], tier: str = "light") -> Dict[str, Any]:
+        """TEE verdict for a tier's model. The cloud verifies the evidence (nonce, quote, GPUs); the board only relays it."""
+        if not self.base_url:
+            return {"ok": False, "error": {"code": "CLOUD_NOT_CONFIGURED", "message": "DESK_CLOUD_URL is not configured."}}
+        try:
+            async with httpx.AsyncClient(timeout=60.0) as client:
+                res = await client.get(f"{self.base_url}/v1/attestation", params={"tier": tier}, headers=self._headers(token))
+        except Exception as exc:
+            return {"ok": False, "error": {"code": "CLOUD_UNREACHABLE", "message": f"The NearDesk cloud did not answer: {exc}"}}
+        if res.status_code != 200:
+            return self._error(res)
+        return res.json()
+
+
+def summarize_attestation(v: Dict[str, Any]) -> Dict[str, Any]:
+    """Compact form for the agent: the verdict, what failed, and who is trusted for what."""
+    if not v.get("ok", True) and "checks" not in v:
+        return v
+    return {
+        "tier": v.get("tier"),
+        "model": v.get("model"),
+        "confidential": bool(v.get("confidential")),
+        "verified": bool(v.get("verified")),
+        "failed_checks": [c["name"] for c in v.get("checks", []) if not c.get("ok")],
+        "gpus": v.get("gpus"),
+        "trust": v.get("trust"),
+    }
+
 
 cloud_gateway = CloudGateway()

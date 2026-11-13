@@ -30,28 +30,5 @@ class NearAIClient:
             logger.error(f"Error connecting to NEAR AI Cloud models: {e}")
         return []
 
-    async def get_tee_attestation(self) -> Dict[str, Any]:
-        """Fetch hardware attestation report proving models run inside verifiable TEE enclaves."""
-        try:
-            async with httpx.AsyncClient(timeout=10.0) as client:
-                res = await client.get(f"{self.base_url}/attestation/report")
-                if res.status_code == 200:
-                    return {
-                        "verified": True,
-                        "tee_type": "Intel TDX / NVIDIA Confidential Computing",
-                        "report": res.json()
-                    }
-                return {
-                    "verified": False,
-                    "status_code": res.status_code,
-                    "message": "Attestation endpoint reachable or mock mode active"
-                }
-        except Exception as e:
-            return {
-                "verified": False,
-                "error": str(e),
-                "message": "Attestation unavailable in offline/local mode"
-            }
-
 
 near_ai_client = NearAIClient()

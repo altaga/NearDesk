@@ -1,6 +1,7 @@
 import asyncio
 from fastapi import FastAPI, HTTPException, Header, Body, Request, Response, Query, WebSocket, WebSocketDisconnect, Depends
 from fastapi.middleware.cors import CORSMiddleware
+from app.near_ai.cloud import cloud_gateway
 from pydantic import BaseModel
 from typing import List, Dict, Any, Optional, Literal
 import json
@@ -320,9 +321,10 @@ async def save_memory(req: SaveMemoryRequest, session: Dict[str, Any] = Depends(
 # NEAR Protocol & Sovereign Agent Routes
 # -------------------------------------------------------------
 @app.get("/v1/near/attestation")
-async def get_attestation():
-    """Cryptographic TEE hardware attestation report from NEAR AI Cloud."""
-    return await near_ai_client.get_tee_attestation()
+async def get_attestation(request: Request, tier: str = "light", session: Dict[str, Any] = Depends(require_session)):
+    """TEE verdict for a tier's model, verified by the cloud with a fresh nonce (not just fetched)."""
+    token = request.headers.get("authorization", "").removeprefix("Bearer ").strip() or None
+    return await cloud_gateway.attestation(token, tier)
 
 @app.get("/v1/near/models")
 async def list_models():

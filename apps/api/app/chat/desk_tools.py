@@ -3,7 +3,7 @@ import os
 from pathlib import Path
 from typing import Optional, Dict, Any, List
 from app.near_ai.client import near_ai_client
-from app.near_ai.cloud import cloud_gateway
+from app.near_ai.cloud import cloud_gateway, summarize_attestation
 from app.near_chain.mpc import chain_signatures
 from app.near_intents.swap import near_intents, IntentsError
 from app.guardrails.approval import approval_manager
@@ -73,10 +73,12 @@ TOOL_DEFINITIONS = [
         "type": "function",
         "function": {
             "name": "near_tee_attestation",
-            "description": "Verify cryptographic hardware attestation report of the NEAR AI Cloud confidential computing enclave.",
+            "description": "Verify, now, that the model behind a tier runs in a confidential computing enclave (Intel TDX + NVIDIA GPUs). The verification is done by the NearDesk cloud with a fresh nonce; a model served by an external provider is reported as not confidential.",
             "parameters": {
                 "type": "object",
-                "properties": {}
+                "properties": {
+                    "tier": {"type": "string", "enum": ["light", "smart", "heavy"], "description": "Tier whose model to check (default light)"}
+                }
             }
         }
     },
@@ -150,7 +152,8 @@ async def dispatch_tool(name: str, arguments: Dict[str, Any], session_token: Opt
         return status or {"ok": False, "error": "The cloud ledger could not be read right now."}
 
     elif name == "near_tee_attestation":
-        return await near_ai_client.get_tee_attestation()
+        tier = arguments.get("tier") if arguments.get("tier") in ("light", "smart", "heavy") else "light"
+        return summarize_attestation(await cloud_gateway.attestation(session_token, tier))
 
     elif name == "get_board_metrics":
         return telemetry_collector.get_metrics()

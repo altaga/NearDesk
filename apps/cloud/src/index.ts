@@ -1,5 +1,6 @@
 import { budgetRoutes } from "./budget/routes";
 import { Env } from "./env";
+import { attestationRoutes } from "./attestation/routes";
 import { gatewayRoutes } from "./gateway/routes";
 import { errorResponse, json } from "./http";
 import { pairingRoutes } from "./pairing/routes";
@@ -12,6 +13,7 @@ export { DeviceRelay };
 const router = new Router<Env>();
 budgetRoutes(router);
 gatewayRoutes(router);
+attestationRoutes(router);
 pairingRoutes(router);
 relayRoutes(router);
 
