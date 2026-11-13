@@ -401,6 +401,7 @@ export interface BrowserStatus {
   title: string;
   has_screenshot: boolean;
   engine: string;
+  interactive?: boolean;
   sandboxed: boolean;
 }
 

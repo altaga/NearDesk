@@ -33,7 +33,7 @@ from app.browser.runtime import browser_runtime
 from app.jobs.manager import jobs_manager
 from app.memory.manager import memory_manager
 from app.vault.routes import router as vault_router
-from app.brains.routes import router as brains_router
+from app.brains.routes import router as brains_router, mcp_router
 from app.webrtc import webrtc_manager
 from app.auth import near_auth_manager
 from app.auth.dependencies import require_session, require_owner
@@ -64,6 +64,7 @@ app.add_middleware(
 
 app.include_router(vault_router)
 app.include_router(brains_router)
+app.include_router(mcp_router)
 
 # -------------------------------------------------------------
 # Operator Session
@@ -311,7 +312,7 @@ async def files_upload(req: UploadRequest, session: Dict[str, Any] = Depends(req
 # Machine: Headless Browser Automation Routes
 # -------------------------------------------------------------
 @app.get("/v1/browser/status")
-async def browser_status():
+async def browser_status(session: Dict[str, Any] = Depends(require_session)):
     """Get active headless Chromium state."""
     return browser_runtime.get_status()
 
@@ -326,7 +327,7 @@ async def browser_action(req: BrowserActionRequest, session: Dict[str, Any] = De
     )
 
 @app.get("/v1/browser/preview")
-async def browser_preview():
+async def browser_preview(session: Dict[str, Any] = Depends(require_session)):
     """Get latest browser screenshot image."""
     img_bytes = browser_runtime.get_preview_image()
     if img_bytes:

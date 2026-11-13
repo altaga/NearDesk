@@ -47,3 +47,14 @@ async def delete_expert(name: str):
     if not deleted:
         raise HTTPException(status_code=404, detail="Expert brain not found")
     return {"ok": True, "name": name, "message": "Expert profile deleted"}
+
+
+mcp_router = APIRouter(tags=["mcp"], dependencies=[Depends(require_session)])
+
+
+@mcp_router.post("/v1/mcp")
+async def mcp_endpoint(message: dict):
+    """MCP (JSON-RPC 2.0) over HTTP: the operator's experts as tools for an external agent."""
+    from . import mcp
+
+    return mcp.handle(message)

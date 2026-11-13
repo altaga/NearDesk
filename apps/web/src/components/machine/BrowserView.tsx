@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import { Globe, ArrowRight, RefreshCw, Camera, ShieldCheck, ExternalLink } from "lucide-react";
-import { fetchBrowserStatus, performBrowserAction } from "../../lib/api";
+import { fetchBrowserStatus, performBrowserAction, fetchBrowserPreviewUrl } from "../../lib/api";
 import { BrowserStatus } from "../../lib/types";
 
 export const BrowserView: React.FC = () => {
@@ -10,6 +10,31 @@ export const BrowserView: React.FC = () => {
   const [status, setStatus] = useState<BrowserStatus | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
   const [previewKey, setPreviewKey] = useState<number>(Date.now());
+  const [shot, setShot] = useState<string | null>(null);
+  const [pageText, setPageText] = useState<string>("");
+  const [selector, setSelector] = useState<string>("");
+  const [typed, setTyped] = useState<string>("");
+  const [note, setNote] = useState<string>("");
+
+  const refreshShot = async () => {
+    const next = await fetchBrowserPreviewUrl();
+    setShot((old) => {
+      if (old) URL.revokeObjectURL(old);
+      return next;
+    });
+  };
+
+  const act = async (action: string) => {
+    setLoading(true);
+    setNote("");
+    const r = await performBrowserAction(action, undefined, selector || undefined, typed || (action === "scroll" ? "600" : undefined));
+    if (!r) setNote("The board did not answer.");
+    else if (!r.ok) setNote(r.error || "The action failed.");
+    else if (typeof r.text === "string") setPageText(r.text);
+    await loadStatus();
+    await refreshShot();
+    setLoading(false);
+  };
 
   const loadStatus = async () => {
     const data = await fetchBrowserStatus();
@@ -21,14 +46,21 @@ export const BrowserView: React.FC = () => {
 
   useEffect(() => {
     loadStatus();
+    refreshShot();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const handleNavigate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!url.trim()) return;
     setLoading(true);
-    await performBrowserAction("navigate", url);
+    setNote("");
+    const r = await performBrowserAction("navigate", url);
+    if (!r) setNote("The board did not answer.");
+    else if (!r.ok) setNote(r.error || "Could not open the page.");
+    else if (typeof r.text === "string") setPageText(r.text);
     await loadStatus();
+    await refreshShot();
     setPreviewKey(Date.now());
     setLoading(false);
   };
@@ -37,6 +69,7 @@ export const BrowserView: React.FC = () => {
     setLoading(true);
     await performBrowserAction("screenshot");
     await loadStatus();
+    await refreshShot();
     setPreviewKey(Date.now());
     setLoading(false);
   };
@@ -94,36 +127,43 @@ export const BrowserView: React.FC = () => {
             <ShieldCheck className="w-3 h-3" /> Sandboxed Engine
           </span>
           <span className="text-[#3A404F]">|</span>
-          <span className="text-[#EDEDEF] truncate">{status?.title || "NEAR Protocol Ecosystem"}</span>
+          <span className="text-[#EDEDEF] truncate">{status?.title || "No page open"}</span>
         </div>
-        <span className="shrink-0 text-[10px] text-[#555C6E]">Playwright Chromium Automation</span>
+        <span data-testid="browser-engine" className="shrink-0 text-[10px] text-[#555C6E]">{status?.engine || "..."}</span>
       </div>
 
       {/* Browser Viewport Canvas */}
       <div className="flex-1 bg-[#060709] border border-[#16181F] rounded overflow-hidden flex flex-col items-center justify-center relative min-h-0">
         <div className="w-full h-full p-2 flex items-center justify-center">
-          <img
-            key={previewKey}
-            src={`http://localhost:8000/v1/browser/preview?t=${previewKey}`}
-            alt="Browser Preview"
-            onError={(e) => {
-              // Hide image if empty
-              (e.target as HTMLElement).style.display = "none";
-            }}
-            onLoad={(e) => {
-              (e.target as HTMLElement).style.display = "block";
-            }}
-            className="max-h-full max-w-full object-contain rounded border border-[#1E222A]/50 shadow-lg"
-          />
+          {shot ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={shot}
+              alt="Browser Preview"
+              className="max-h-full max-w-full object-contain rounded border border-[#1E222A]/50 shadow-lg"
+            />
+          ) : pageText ? (
+            <pre data-testid="browser-text" className="w-full h-full overflow-auto p-3 text-[11px] text-[#9CA3AF] whitespace-pre-wrap text-left">{pageText}</pre>
+          ) : null}
         </div>
 
         {/* Fallback Overlay if no screenshot yet */}
+        {!shot && !pageText && (
         <div className="absolute inset-0 flex flex-col items-center justify-center text-center p-6 text-[#555C6E] pointer-events-none gap-2">
           <Globe className="w-8 h-8 text-[#1E222A]" />
           <p className="text-xs font-mono max-w-md">
-            Headless Chromium engine ready on edge station. Enter a URL above and press <b className="text-[#00EC97]">Go</b> to automate and render live web interactions.
+            Enter a URL above and press <b className="text-[#00EC97]">Go</b>. {status && !status.interactive ? "This board has no Chromium, so pages are read as text and cannot be clicked." : "Then click, type and scroll below."}
           </p>
         </div>
+        )}
+      </div>
+      {note && <div role="status" className="text-[11px] text-amber-300">{note}</div>}
+      <div className="flex items-center gap-1.5 text-[11px]">
+        <input aria-label="Selector" value={selector} onChange={(e) => setSelector(e.target.value)} placeholder="CSS selector or text=Label" disabled={!status?.interactive} className="flex-1 bg-[#090A0D] border border-[#1E222A] rounded px-2 py-1 text-[#EDEDEF] disabled:opacity-40" />
+        <input aria-label="Text to type" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="text / key / pixels" disabled={!status?.interactive} className="w-36 bg-[#090A0D] border border-[#1E222A] rounded px-2 py-1 text-[#EDEDEF] disabled:opacity-40" />
+        {["click", "type", "press", "scroll", "back"].map((a) => (
+          <button key={a} onClick={() => act(a)} disabled={loading || !status?.interactive} title={status?.interactive ? a : "Needs Chromium on the board"} className="px-2 py-1 border border-[#1E222A] rounded text-[#EDEDEF] disabled:opacity-40 hover:border-[#00EC97]/40 capitalize">{a}</button>
+        ))}
       </div>
     </div>
   );

@@ -261,6 +261,8 @@ TOOL_DEFINITIONS += [
         ["path", "content"]),
     _fn("browser_open", "Open a URL in the board's headless Chromium and return the page title and text excerpt.",
         {"url": {"type": "string", "description": "http(s) URL"}}, ["url"]),
+    _fn("browser_act", "Interact with the page open in the board's browser: click (CSS selector or text=Label), type (selector + text), press (a key, e.g. Enter), scroll (pixels), back, read (current page text). Needs Chromium on the board; says so when it is not installed.",
+        {"action": {"type": "string", "enum": ["click", "type", "press", "scroll", "back", "read"]}, "selector": {"type": "string"}, "text": {"type": "string"}}, ["action"]),
     _fn("near_swap_prepare", "Prepare a cross-chain swap through NEAR Intents (1Click). Nothing moves until the operator approves it in the Approval Gate.",
         {"asset_in": {"type": "string"}, "asset_out": {"type": "string"}, "amount_in": {"type": "string"},
          "recipient": {"type": "string", "description": "Destination address/account on the output chain"}},
@@ -323,6 +325,9 @@ async def dispatch_tool(name: str, arguments: Dict[str, Any], session_token: Opt
         if not url.startswith(("http://", "https://")):
             return {"error": "Only http(s) URLs can be opened."}
         return await browser_runtime.execute_action(action="navigate", url=url, selector=None, text=None)
+
+    elif name == "browser_act":
+        return await browser_runtime.execute_action(action=str(arguments.get("action", "")), url=None, selector=arguments.get("selector"), text=arguments.get("text"))
 
     elif name == "near_swap_prepare":
         try:

@@ -840,15 +840,27 @@ export async function fetchBrowserStatus(): Promise<BrowserStatus | null> {
   }
 }
 
-export async function performBrowserAction(action: string, url?: string): Promise<any> {
+export async function performBrowserAction(action: string, url?: string, selector?: string, text?: string): Promise<any> {
   try {
     const res = await authedFetch(`${API_BASE}/browser/action`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action, url }),
+      body: JSON.stringify({ action, url, selector, text }),
     });
     if (!res.ok) return null;
     return await res.json();
+  } catch {
+    return null;
+  }
+}
+
+/** The latest screenshot of the board's browser, as an object URL (the call carries the session; no direct board address). */
+export async function fetchBrowserPreviewUrl(): Promise<string | null> {
+  try {
+    const res = await authedFetch(`${API_BASE}/browser/preview`, { cache: "no-store" });
+    if (!res.ok) return null;
+    const blob = await res.blob();
+    return blob.size ? URL.createObjectURL(blob) : null;
   } catch {
     return null;
   }
