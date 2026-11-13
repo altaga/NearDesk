@@ -18,6 +18,9 @@ def run(name, script):
 run("Guard: a board owned by someone else cannot be taken", "flow_guard.py")
 run("UI flows (onboarding, chat, approvals, terminal, files, NEAR hub, budget, library, P2P, remote-only)", "flow_ui.py")
 
+run("Identity: board DID bound to a wallet, registered on testnet, verified from the chain", "e2e_identity.py")
+run("Identity in the real UI: injected wallet signs, desk unlocks from the chain, attacks ignored", "flow_identity_ui.py")
+
 # the capability sweep needs a paired, online board: pair one the way the wizard does, then reset
 acct = new_account("sweep")
 reset_board()

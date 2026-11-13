@@ -56,7 +56,7 @@ with sync_playwright() as p:
     # ---------------------------------------------------------------- header: live board data through the cloud
     t = text(page)
     R.check("header", "live telemetry from the board shows in the header", bool(re.search(r"CPU \d+%.*RAM [\d.]+ GB.*TEMP \d+", t)), re.search(r"CPU.*PWR [\d.]+W", t).group(0) if re.search(r"CPU.*PWR [\d.]+W", t) else t[:100])
-    R.check("header", "the header shows the testnet RPC (not mainnet) for a testnet session", "rpc.testnet.near.org" in t, re.search(r"RPC \S+", t).group(0) if re.search(r"RPC \S+", t) else "")
+    R.check("header", "the header shows the testnet RPC (not mainnet) for a testnet session", "rpc.testnet.fastnear.com" in t, re.search(r"RPC \S+", t).group(0) if re.search(r"RPC \S+", t) else "")
 
     # ---------------------------------------------------------------- chat
     view(page, "Chat")
