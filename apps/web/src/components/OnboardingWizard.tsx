@@ -9,6 +9,7 @@ import {
   signDeclarationWithWallet,
 } from "../lib/registry";
 import { DiscoveredNode, BoardPairingStatus, NearAccountStatus } from "../lib/types";
+import { getStoredWalletSession } from "../lib/wallet";
 
 interface OnboardingWizardProps {
   isOpen: boolean;
@@ -31,6 +32,9 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   account,
   onPairingComplete,
 }) => {
+  // The operator is the wallet the person signed in with. The `account` prop is the BOARD's own on-chain
+  // account (the relayer that pays gas): asking the wallet to sign as that account can never work.
+  const operatorAccount = (): string => getStoredWalletSession()?.account_id || "";
   const [step, setStep] = useState<number>(1);
   const [nodes, setNodes] = useState<DiscoveredNode[]>([]);
   // Nothing is selected and nothing is named until the scan finds a real
@@ -87,7 +91,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
       setChainTx("");
 
       // 1. The board is paired locally.
-      await claimBoard(boardId, selectedNode, account?.account_id);
+      await claimBoard(boardId, selectedNode, operatorAccount());
 
       // 2. The registration is anchored on chain: the station signs its side
       //    of the declaration, the operator signs it with the wallet, and the
@@ -106,7 +110,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
           message: proposal.declaration_message,
           nonceHex: proposal.operator_nonce,
           recipient: proposal.operator_recipient,
-          accountId: account?.account_id || "",
+          accountId: operatorAccount(),
         });
 
         const published = await publishRegistry({
@@ -266,10 +270,10 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
             <div className="bg-[#090A0D] border border-[#1A1D24] rounded p-3 flex flex-col gap-1.5">
               <span className="text-[10px] uppercase text-[#6B7280] tracking-wider">Sovereign Account Identifier</span>
               <div className="bg-[#101216] p-2 rounded text-[#00EC97] break-all text-[11px] border border-[#1E222A] font-medium">
-                {account?.account_id || "No account connected"}
+                {operatorAccount() || "No account connected"}
               </div>
               <div className="flex items-center justify-between text-[10px] text-[#7E8492] pt-1">
-                <span>Network: <span className="text-[#EDEDEF]">{account?.network === "mainnet" ? "MAINNET" : "NEAR"}</span></span>
+                <span>Network: <span className="text-[#EDEDEF]">{(getStoredWalletSession()?.network ?? account?.network) === "mainnet" ? "MAINNET" : "NEAR"}</span></span>
                 <span className="text-[#00EC97] flex items-center gap-1">
                   <Check className="w-3 h-3" /> Cryptographically Bound
                 </span>
