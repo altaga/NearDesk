@@ -1,22 +1,52 @@
 "use client";
 
 import React, { useState, useRef, useEffect } from "react";
-import { CornerDownLeft, ChevronDown, ChevronRight, Terminal, Sparkles } from "lucide-react";
+import { CornerDownLeft, ChevronDown, ChevronRight, Terminal, Sparkles, Plus, Trash2, MessageSquare } from "lucide-react";
 import { ChatMessage } from "../lib/types";
-import { sendChatMessage, ChatTier } from "../lib/api";
+import {
+  ChatTier,
+  ChatSessionInfo,
+  StoredChatMessage,
+  createChatSession,
+  deleteChatSessions,
+  getChatSession,
+  listChatSessions,
+  pollChatTurn,
+  sendToChatSession,
+} from "../lib/api";
 import { APPROVAL_RESULT_EVENT, approvalOutcomeText } from "../lib/approvalResult";
 import { ApprovalRequest } from "../lib/types";
 
 const TIERS: Array<{ id: ChatTier; label: string; hint: string }> = [
   { id: "light", label: "Light", hint: "Qwen3.8-27B: fast, cheap, tools" },
-  { id: "smart", label: "Smart", hint: "DeepSeek V4.1 Flash: reasoning, tools" },
-  { id: "heavy", label: "Heavy", hint: "Claude Sonnet 5.5: heavy tasks, tools" },
+  { id: "smart", label: "Smart", hint: "DeepSeek V4.1 Flash (TEE): reasoning, tools" },
+  { id: "heavy", label: "Heavy", hint: "GLM 5.3 Flash (TEE): long agent tasks, tools" },
 ];
 
 interface ChatStreamProps {
   onBudgetUpdate?: () => void;
   onApprovalUpdate?: () => void;
 }
+
+const INTRO: ChatMessage = {
+  id: "intro-1",
+  role: "assistant",
+  content:
+    "NearDesk edge operator initialized. Local routines operate on hardware; multi-chain accounts derive via NEAR Chain Signatures; cross-chain liquidity settles through NEAR Intents. High-risk actions require operator authorization.",
+  tier: "local_fast",
+  timestamp: 0,
+};
+
+const fromStored = (m: StoredChatMessage): ChatMessage => ({
+  id: `db-${m.id}`,
+  role: m.role,
+  content: m.content,
+  tier: m.role === "assistant" ? m.meta?.tier : undefined,
+  tools: m.meta?.tool_executions,
+  timestamp: m.ts * 1000,
+});
+
+const PROGRESS_LABEL: Record<string, string> = { thinking: "Thinking", tool: "Using", tool_result: "Got result from" };
 
 const QUICK_ACTIONS = [
   "Hardware telemetry & thermal metrics",
@@ -30,16 +60,11 @@ export const ChatStream: React.FC<ChatStreamProps> = ({
   onBudgetUpdate,
   onApprovalUpdate,
 }) => {
-  const [messages, setMessages] = useState<ChatMessage[]>([
-    {
-      id: "intro-1",
-      role: "assistant",
-      content:
-        "NearDesk edge operator initialized. Local routines operate on hardware; multi-chain accounts derive via NEAR Chain Signatures; cross-chain liquidity settles through NEAR Intents. High-risk actions require operator authorization.",
-      tier: "local_fast",
-      timestamp: Date.now(),
-    },
-  ]);
+  const [messages, setMessages] = useState<ChatMessage[]>([{ ...INTRO, timestamp: Date.now() }]);
+  const [sessions, setSessions] = useState<ChatSessionInfo[]>([]);
+  const [sessionId, setSessionId] = useState<string | null>(null);
+  const [progress, setProgress] = useState<string>("");
+  const pollGen = useRef(0);
   const [input, setInput] = useState<string>("");
   const [loading, setLoading] = useState<boolean>(false);
   const [tier, setTier] = useState<ChatTier>("light");
@@ -78,51 +103,106 @@ export const ChatStream: React.FC<ChatStreamProps> = ({
     setExpandedTools((prev) => ({ ...prev, [idxKey]: !prev[idxKey] }));
   };
 
+  const refreshSessions = async () => {
+    const list = await listChatSessions();
+    if (list) setSessions(list);
+  };
+
+  /** Follow a turn that runs on the board until it is done. Closing the tab does not stop it. */
+  const followTurn = async (sid: string, turnId: string) => {
+    const gen = ++pollGen.current;
+    setLoading(true);
+    let after = 0;
+    let state: string = "running";
+    let misses = 0;
+    while (state === "running" && gen === pollGen.current) {
+      const ev = await pollChatTurn(turnId, after);
+      if (!ev) {
+        if (++misses > 20) break;
+      } else {
+        misses = 0;
+        after = ev.next;
+        state = ev.state;
+        const last = ev.events[ev.events.length - 1];
+        if (last && PROGRESS_LABEL[last.type]) setProgress(`${PROGRESS_LABEL[last.type]} ${last.name || last.tier || ""}`.trim());
+      }
+      if (state === "running") await new Promise((r) => setTimeout(r, 1200));
+    }
+    if (gen !== pollGen.current) return; // the operator switched chats
+    const full = await getChatSession(sid);
+    if (full) setMessages([{ ...INTRO, timestamp: full.created * 1000 }, ...full.messages.map(fromStored)]);
+    setProgress("");
+    setLoading(false);
+    refreshSessions();
+    onBudgetUpdate?.();
+    onApprovalUpdate?.();
+  };
+
+  const openSession = async (sid: string) => {
+    pollGen.current++;
+    const full = await getChatSession(sid);
+    if (!full) return;
+    setSessionId(sid);
+    setMessages([{ ...INTRO, timestamp: full.created * 1000 }, ...full.messages.map(fromStored)]);
+    setLoading(false);
+    setProgress("");
+    if (full.running_turn) followTurn(sid, full.running_turn);
+  };
+
+  const newChat = () => {
+    pollGen.current++;
+    setSessionId(null);
+    setMessages([{ ...INTRO, timestamp: Date.now() }]);
+    setLoading(false);
+    setProgress("");
+  };
+
+  const removeSession = async (sid: string) => {
+    await deleteChatSessions([sid]);
+    if (sid === sessionId) newChat();
+    refreshSessions();
+  };
+
+  // On open: list the chats and resume the latest one (a turn may still be running on the board).
+  useEffect(() => {
+    (async () => {
+      const list = await listChatSessions();
+      if (!list) return;
+      setSessions(list);
+      if (list[0]) openSession(list[0].id);
+    })();
+    return () => {
+      pollGen.current++;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const handleSend = async (textToSend?: string) => {
     const text = textToSend || input;
     if (!text.trim() || loading) return;
 
-    const userMsg: ChatMessage = {
-      id: `usr-${Date.now()}`,
-      role: "user",
-      content: text,
-      timestamp: Date.now(),
-    };
-
-    setMessages((prev) => [...prev, userMsg]);
+    setMessages((prev) => [...prev, { id: `usr-${Date.now()}`, role: "user", content: text, timestamp: Date.now() }]);
     setInput("");
     setLoading(true);
+    setProgress("Sending");
 
-    const payload = [
-      ...messages.map((m) => ({ role: m.role, content: m.content })),
-      { role: "user", content: text },
-    ];
-
-    const response = await sendChatMessage(payload, tier);
-
-    if (response && response.ok) {
-      const assistantMsg: ChatMessage = {
-        id: `ast-${Date.now()}`,
-        role: "assistant",
-        content: response.content || "Execution completed.",
-        tier: response.tier,
-        tools: response.tool_executions || [],
-        timestamp: Date.now(),
-      };
-      setMessages((prev) => [...prev, assistantMsg]);
-    } else {
-      const errorMsg: ChatMessage = {
-        id: `err-${Date.now()}`,
-        role: "assistant",
-        content: `Execution error: ${response?.error?.message || "NearDesk API unreachable"}`,
-        timestamp: Date.now(),
-      };
-      setMessages((prev) => [...prev, errorMsg]);
+    let sid = sessionId;
+    if (!sid) {
+      const created = await createChatSession();
+      sid = created?.id ?? null;
+      if (sid) setSessionId(sid);
     }
-
-    setLoading(false);
-    onBudgetUpdate?.();
-    onApprovalUpdate?.();
+    const sent = sid ? await sendToChatSession(sid, text, tier) : { error: "NearDesk API unreachable", turn_id: undefined };
+    if (!sid || !sent.turn_id) {
+      setMessages((prev) => [
+        ...prev,
+        { id: `err-${Date.now()}`, role: "assistant", content: `Execution error: ${sent.error || "the board did not accept the message"}`, timestamp: Date.now() },
+      ]);
+      setLoading(false);
+      setProgress("");
+      return;
+    }
+    await followTurn(sid, sent.turn_id);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -133,7 +213,34 @@ export const ChatStream: React.FC<ChatStreamProps> = ({
   };
 
   return (
-    <div className="flex flex-col h-full bg-[#0B0D11] border border-[#1A1D24] rounded-lg overflow-hidden">
+    <div className="flex h-full bg-[#0B0D11] border border-[#1A1D24] rounded-lg overflow-hidden">
+    <aside aria-label="Chats" className="hidden md:flex w-48 shrink-0 flex-col border-r border-[#181B22] bg-[#0E1015]">
+      <button
+        onClick={newChat}
+        className="m-2 flex items-center gap-1.5 text-[11px] font-mono text-[#EDEDEF] bg-[#14161D] hover:bg-[#1B1E27] border border-[#20242E] px-2 py-1.5 rounded"
+      >
+        <Plus className="w-3 h-3 text-[#00EC97]" /> New chat
+      </button>
+      <div className="flex-1 overflow-y-auto px-1.5 pb-2 flex flex-col gap-0.5">
+        {sessions.map((c) => (
+          <div
+            key={c.id}
+            className={`group flex items-center gap-1 rounded px-1.5 py-1 text-[11px] font-mono ${
+              c.id === sessionId ? "bg-[#16191F] text-[#EDEDEF]" : "text-[#7E8492] hover:text-[#EDEDEF] hover:bg-[#12141A]"
+            }`}
+          >
+            <button onClick={() => openSession(c.id)} className="flex-1 flex items-center gap-1.5 text-left truncate" title={c.title}>
+              <MessageSquare className="w-3 h-3 shrink-0 text-[#555C6E]" />
+              <span className="truncate">{c.title}</span>
+            </button>
+            <button onClick={() => removeSession(c.id)} aria-label={`Delete chat ${c.title}`} className="opacity-0 group-hover:opacity-100 text-[#7E8492] hover:text-red-400">
+              <Trash2 className="w-3 h-3" />
+            </button>
+          </div>
+        ))}
+      </div>
+    </aside>
+    <div className="flex flex-col flex-1 min-w-0">
       {/* Messages Scroll Area */}
       <div className="flex-1 overflow-y-auto p-5 flex flex-col gap-5">
         {messages.map((msg) => {
@@ -194,7 +301,7 @@ export const ChatStream: React.FC<ChatStreamProps> = ({
         {loading && (
           <div className="flex items-center gap-2 text-xs text-[#6B7280] font-mono py-2 pl-1">
             <Sparkles className="w-3 h-3 text-[#00EC97] animate-spin" />
-            <span>Processing reasoning routine...</span>
+            <span>{progress ? `${progress}...` : "Processing reasoning routine..."}</span>
           </div>
         )}
 
@@ -254,6 +361,7 @@ export const ChatStream: React.FC<ChatStreamProps> = ({
           </button>
         </div>
       </div>
+    </div>
     </div>
   );
 };

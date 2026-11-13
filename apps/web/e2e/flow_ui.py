@@ -73,6 +73,10 @@ with sync_playwright() as p:
     reply = chat_send(page, "Run `uname -a` on the board and tell me what OS it is")
     R.check("approval-ui", "the agent's command is held, the chat says it needs approval", "needs your approval" in reply, reply[-110:])
     badge = page.get_by_role("button", name=re.compile(r"\d+ Action", re.I)).first
+    try:
+        badge.wait_for(state="visible", timeout=10000)  # the header refreshes the queue right after the turn
+    except Exception:
+        pass
     R.check("approval-ui", "the header shows a pending action", badge.is_visible())
     badge.click()
     page.wait_for_timeout(1200)
@@ -85,6 +89,17 @@ with sync_playwright() as p:
     close_modal(page)
     last = nova_msgs(page)[-1]
     R.check("remote-shell-ui", "the chat reports what happened (command, exit code, output)", "Ran on the board" in last and "Linux jetson-nano" in last, last[:120])
+
+    # ---------------------------------------------------------------- chat sessions survive a reload
+    n_before = page.get_by_label("Chats").locator("button[title]").count()
+    R.check("sessions-ui", "the conversation appears in the chats list", n_before >= 1, f"{n_before} chat(s)")
+    page.reload(wait_until="domcontentloaded")
+    page.wait_for_timeout(3500)
+    view(page, "Chat")
+    page.wait_for_timeout(2500)
+    R.check("sessions-ui", "after a full reload the conversation is still there", "uname" in text(page).lower() or "temperature" in text(page).lower() or "pong" in text(page).lower(), "history restored from the board")
+    page.get_by_role("button", name="New chat").click(); page.wait_for_timeout(500)
+    R.check("sessions-ui", "New chat starts empty", "NearDesk edge operator initialized" in text(page) and "pong" not in text(page).lower())
 
     # ---------------------------------------------------------------- machine: files + terminal
     view(page, "Machine")

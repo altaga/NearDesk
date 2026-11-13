@@ -648,6 +648,96 @@ export async function sendChatMessage(
   }
 }
 
+// ---- chat sessions: persistent chats, turns that keep running on the board, polled progress ----
+export interface ChatSessionInfo {
+  id: string;
+  title: string;
+  created: number;
+  updated: number;
+  has_notes: boolean;
+}
+export interface StoredChatMessage {
+  id: number;
+  role: "user" | "assistant" | "system";
+  content: string;
+  meta: { tier?: string; model?: string; tool_executions?: Array<{ tool: string; arguments?: Record<string, any>; output: any }>; error?: any };
+  ts: number;
+}
+export interface ChatSessionFull extends ChatSessionInfo {
+  summary: string;
+  notes: string;
+  messages: StoredChatMessage[];
+  running_turn: string | null;
+}
+export interface TurnEvents {
+  state: "running" | "done" | "failed";
+  events: Array<{ n: number; type: string; name?: string; tier?: string; approval?: boolean }>;
+  next: number;
+}
+
+async function jsonOrNull<T>(res: Response): Promise<T | null> {
+  try {
+    return res.ok ? ((await res.json()) as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function listChatSessions(): Promise<ChatSessionInfo[] | null> {
+  try {
+    const res = await authedFetch(`${API_BASE}/chat/sessions`, { cache: "no-store" });
+    return (await jsonOrNull<{ sessions: ChatSessionInfo[] }>(res))?.sessions ?? null;
+  } catch {
+    return null;
+  }
+}
+export async function createChatSession(): Promise<ChatSessionInfo | null> {
+  try {
+    return await jsonOrNull<ChatSessionInfo>(await authedFetch(`${API_BASE}/chat/sessions`, { method: "POST" }));
+  } catch {
+    return null;
+  }
+}
+export async function getChatSession(id: string): Promise<ChatSessionFull | null> {
+  try {
+    return await jsonOrNull<ChatSessionFull>(await authedFetch(`${API_BASE}/chat/sessions/${id}`, { cache: "no-store" }));
+  } catch {
+    return null;
+  }
+}
+export async function deleteChatSessions(ids: string[]): Promise<boolean> {
+  try {
+    const res = await authedFetch(`${API_BASE}/chat/sessions/delete`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ids }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+export async function sendToChatSession(id: string, content: string, tier: ChatTier): Promise<{ turn_id?: string; error?: string }> {
+  try {
+    const res = await authedFetch(`${API_BASE}/chat/sessions/${id}/messages`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ content, tier }),
+    });
+    const body = await res.json().catch(() => ({}));
+    return res.ok ? { turn_id: body.turn_id } : { error: typeof body.detail === "string" ? body.detail : `HTTP ${res.status}` };
+  } catch (e: any) {
+    return { error: e?.message || "Could not reach the board through the cloud." };
+  }
+}
+export async function pollChatTurn(turnId: string, after: number): Promise<TurnEvents | null> {
+  try {
+    return await jsonOrNull<TurnEvents>(await authedFetch(`${API_BASE}/chat/turns/${turnId}/events?after=${after}`, { cache: "no-store" }));
+  } catch {
+    return null;
+  }
+}
+
 // -------------------------------------------------------------
 // Machine: Filesystem
 // -------------------------------------------------------------
