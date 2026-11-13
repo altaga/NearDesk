@@ -14,6 +14,7 @@ import {
   authenticateWithMeteor,
   isMeteorInstalled,
 } from "../lib/wallet";
+import { DEFAULT_NETWORK } from "../lib/rpc";
 
 interface WalletLoginModalProps {
   isOpen: boolean;
@@ -26,7 +27,7 @@ export const WalletLoginModal: React.FC<WalletLoginModalProps> = ({
   onClose,
   onSuccess,
 }) => {
-  const [network, setNetwork] = useState<"testnet" | "mainnet">("testnet");
+  const [network, setNetwork] = useState<"testnet" | "mainnet">(DEFAULT_NETWORK);
   const [isMeteorDetected, setIsMeteorDetected] = useState<boolean>(false);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);

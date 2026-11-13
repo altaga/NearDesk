@@ -18,6 +18,7 @@ import { AlertPrefs, beep, desktopNotify, enableNotifications, loadAlertPrefs, s
 import { BudgetStatus, TelemetryData, NearAccountStatus } from "../lib/types";
 import { WalletSession } from "../lib/wallet";
 import { p2pClient, P2PConnectionState } from "../lib/webrtc";
+import { DEFAULT_NETWORK } from "../lib/rpc";
 
 interface DeskHeaderProps {
   telemetry: TelemetryData | null;
@@ -89,7 +90,7 @@ export const DeskHeader: React.FC<DeskHeaderProps> = ({
   // Active account priority: connected wallet session or default board account
   const activeAccountId = walletSession?.account_id || account?.account_id || "";
   const activeBalance = walletSession?.balance_near ?? account?.balance_near ?? 0.0;
-  const activeNetwork = walletSession?.network || account?.network || "testnet";
+  const activeNetwork = walletSession?.network || account?.network || DEFAULT_NETWORK;
   const isConnected = !!walletSession?.connected || (!!account && !!account.account_id);
 
   // Close dropdown on outside click

@@ -12,6 +12,9 @@
 
 export type NearNetwork = "testnet" | "mainnet";
 
+/** The network this deployment lives on (set once per deployment; the person never picks it). */
+export const DEFAULT_NETWORK: NearNetwork = process.env.NEXT_PUBLIC_NEAR_NETWORK === "mainnet" ? "mainnet" : "testnet";
+
 const PROVIDERS: Record<NearNetwork, string[]> = {
   testnet: ["https://rpc.testnet.fastnear.com", "https://test.rpc.fastnear.com", "https://rpc.testnet.near.org"],
   mainnet: ["https://rpc.mainnet.fastnear.com", "https://free.rpc.fastnear.com", "https://rpc.mainnet.near.org"],

@@ -2,7 +2,7 @@
 
 import React from "react";
 import { TelemetryData } from "../lib/types";
-import { primaryRpcHost } from "../lib/rpc";
+import { primaryRpcHost, DEFAULT_NETWORK } from "../lib/rpc";
 
 interface TelemetryBarProps {
   telemetry: TelemetryData | null;
@@ -10,7 +10,7 @@ interface TelemetryBarProps {
   network?: "testnet" | "mainnet";
 }
 
-export const TelemetryBar: React.FC<TelemetryBarProps> = ({ telemetry, network = "testnet" }) => {
+export const TelemetryBar: React.FC<TelemetryBarProps> = ({ telemetry, network = DEFAULT_NETWORK }) => {
   // No telemetry means the board did not report, not that it is idle: a "0%"
   // would read as a measurement that was never taken.
   const known = telemetry !== null;

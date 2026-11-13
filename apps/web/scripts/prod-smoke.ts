@@ -34,14 +34,16 @@ const post = async (route: string, body: unknown, token?: string) => {
 };
 
 async function main() {
-  const account = env.NEAR_ACCOUNT_ID;
-  const secret = bs58.decode(env.NEAR_PRIVATE_KEY.replace(/^ed25519:/, ""));
+  // Production runs on one network. On mainnet the smoke test signs in as the registry account (a real FullAccess key).
+  const network = process.env.SMOKE_NETWORK === "mainnet" ? "mainnet" : "testnet";
+  const account = network === "mainnet" ? env.MAINNET_REGISTRY_ACCOUNT_ID : env.NEAR_ACCOUNT_ID;
+  const secret = bs58.decode((network === "mainnet" ? env.MAINNET_REGISTRY_PRIVATE_KEY : env.NEAR_PRIVATE_KEY).replace(/^ed25519:/, ""));
   const kp = secret.length === 64 ? nacl.sign.keyPair.fromSecretKey(secret) : nacl.sign.keyPair.fromSeed(secret);
   const publicKey = "ed25519:" + bs58.encode(Buffer.from(kp.publicKey));
 
   // 1. sign-in with a real signature, checked against the chain by the production server
   const chal = (await post("/v1/auth/wallet/challenge", {})).data;
-  check("production issues an HMAC-tagged challenge", typeof chal.tag === "string" && chal.network === "testnet");
+  check("production issues an HMAC-tagged challenge", typeof chal.tag === "string" && chal.network === network);
   const signature = Buffer.from(
     nacl.sign.detached(
       sha(nep413BorshPayload({ message: chal.challenge, nonce: base64ToBytes(chal.sign_nonce), recipient: chal.recipient, callbackUrl: null })),
@@ -50,7 +52,7 @@ async function main() {
   ).toString("base64");
   const verify = await post("/v1/auth/wallet/verify", {
     account_id: account, public_key: publicKey, signature, nonce: chal.nonce, sign_nonce: chal.sign_nonce,
-    timestamp: chal.timestamp, tag: chal.tag, network: "testnet",
+    timestamp: chal.timestamp, tag: chal.tag, network,
   });
   check("real NEP-413 sign-in is verified against the chain in production (RPC fallback works)", verify.status === 200 && verify.data.verified === true, `status=${verify.status} ${verify.data.detail || ""}`);
   const token = verify.data.token as string;

@@ -17,10 +17,11 @@ import {
   getStoredWalletSession,
 } from "../../lib/wallet";
 import { BootScreen } from "../../components/BootScreen";
+import { DEFAULT_NETWORK } from "../../lib/rpc";
 
 export default function LoginPage() {
   const router = useRouter();
-  const [network, setNetwork] = useState<"testnet" | "mainnet">("testnet");
+  const [network, setNetwork] = useState<"testnet" | "mainnet">(DEFAULT_NETWORK);
   const [isMeteorDetected, setIsMeteorDetected] = useState<boolean>(false);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [isCheckingSession, setIsCheckingSession] = useState<boolean>(true);

@@ -1,5 +1,6 @@
 "use client";
 
+import { DEFAULT_NETWORK } from "../../lib/rpc";
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -377,7 +378,7 @@ export default function DashboardPage() {
         )}
 
         {/* Micro Telemetry Status Bar */}
-        <TelemetryBar telemetry={telemetry} network={walletSession?.network === "mainnet" ? "mainnet" : "testnet"} />
+        <TelemetryBar telemetry={telemetry} network={walletSession?.network === "mainnet" || (!walletSession && DEFAULT_NETWORK === "mainnet") ? "mainnet" : "testnet"} />
 
         {/* Active View Container */}
         <div className="flex-1 min-h-0 p-3.5 overflow-hidden">
