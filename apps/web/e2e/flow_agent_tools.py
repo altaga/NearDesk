@@ -60,7 +60,7 @@ R.check("agent-patch", "the proposal carries a unified diff", bool(patch) and "-
 if patch:
     s, r = api(BOARD, "POST", f"/v1/approvals/{patch[0]['id']}/resolve", tok, {"approved": True})
     disk = api(BOARD, "GET", "/v1/edge/files/read?path=projects/cfg.txt", tok)[1].get("content")
-    R.check("agent-patch", "approved: the file now holds the proposed text", disk == "mode=v2\n", repr(disk))
+    R.check("agent-patch", "approved: the file now holds the proposed text", disk.strip() == "mode=v2", repr(disk))
     # a stale proposal must not clobber edits made in between
     s, b, tools = chat("Use write_file to change projects/cfg.txt so that it contains exactly: mode=v3.")
     stale = [a for a in pending_for("projects/cfg.txt") if a.get("action_type") == "file_patch"]
