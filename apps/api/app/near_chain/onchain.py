@@ -112,6 +112,7 @@ class NearOnChainClient:
 
     def __init__(self):
         self.rpc_url = settings.NEAR_RPC_URL
+        self.network = settings.NEAR_NETWORK
         self.creds_file = settings.DATA_DIR / "near_node_key.json"
         self.priv_key, self.pub_key, self.account_id = self._load_or_generate_key()
         # The public NEAR testnet RPC rate-limits by IP (HTTP 429). The desk

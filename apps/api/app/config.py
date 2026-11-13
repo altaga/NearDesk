@@ -37,7 +37,7 @@ class Settings(BaseSettings):
 
     # NEAR Blockchain Configuration
     NEAR_NETWORK: Literal["testnet", "mainnet"] = Field(default="testnet")
-    NEAR_RPC_URL: str = Field(default="https://rpc.testnet.fastnear.com")
+    NEAR_RPC_URL: str = Field(default="")  # empty = the default of NEAR_NETWORK (see the end of this file)
     NEAR_MAINNET_RPC_URL: str = Field(default="https://rpc.mainnet.fastnear.com")
     # Hard cap, in USD, for one swap the board signs with its own wallet.
     SWAP_MAX_USD: float = Field(default=25.0)
@@ -45,7 +45,7 @@ class Settings(BaseSettings):
     NEAR_PRIVATE_KEY: str = Field(default="")
     
     # NEAR Chain Signatures (MPC Contract)
-    NEAR_MPC_CONTRACT_ID: str = Field(default="v1.signer-prod.testnet")
+    NEAR_MPC_CONTRACT_ID: str = Field(default="")  # empty = the default of NEAR_NETWORK
     
     # NEAR Intents API (1Click Cross-Chain Swap & Defuse)
     NEAR_INTENTS_API_URL: str = Field(default="https://1click.chaindefuser.com/v0")
@@ -82,3 +82,21 @@ class Settings(BaseSettings):
 
 settings = Settings()
 settings.DATA_DIR.mkdir(parents=True, exist_ok=True)
+
+# What each network uses unless secrets.env says otherwise. One switch (NEAR_NETWORK) moves the whole board.
+NETWORK_DEFAULTS = {
+    "testnet": {
+        "rpc": "https://rpc.testnet.fastnear.com",
+        "mpc": "v1.signer-prod.testnet",
+        "registry": "registry-v2.neardesk-op-7708.testnet",
+    },
+    "mainnet": {
+        "rpc": "https://rpc.mainnet.fastnear.com",
+        "mpc": "v1.signer",
+        "registry": "8f34aef046575250c7bcbb607e8f53588c615e80d916b8b915c6a060221c03a8",
+    },
+}
+if not settings.NEAR_RPC_URL:
+    settings.NEAR_RPC_URL = NETWORK_DEFAULTS[settings.NEAR_NETWORK]["rpc"]
+if not settings.NEAR_MPC_CONTRACT_ID:
+    settings.NEAR_MPC_CONTRACT_ID = NETWORK_DEFAULTS[settings.NEAR_NETWORK]["mpc"]

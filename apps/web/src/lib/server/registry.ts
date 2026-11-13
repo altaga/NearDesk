@@ -16,8 +16,12 @@ import { rpcCall } from "../rpc";
 import { base58Decode, nep413BorshPayload, sha256, utf8ToBytes } from "../nep413";
 
 /** The account that hosts the registry contract. */
+const DEFAULT_REGISTRY = {
+  testnet: "registry-v2.neardesk-op-7708.testnet",
+  mainnet: "8f34aef046575250c7bcbb607e8f53588c615e80d916b8b915c6a060221c03a8",
+} as const;
 export const REGISTRY_CONTRACT_ID =
-  process.env.NEARDESK_REGISTRY_CONTRACT || "registry-v2.neardesk-op-7708.testnet";
+  process.env.NEARDESK_REGISTRY_CONTRACT || DEFAULT_REGISTRY[process.env.NEAR_NETWORK === "mainnet" ? "mainnet" : "testnet"];
 
 /** Public RPC. Any node works: the data is on chain, not on a server. */
 export const REGISTRY_NETWORK: "testnet" | "mainnet" = process.env.NEAR_NETWORK === "mainnet" ? "mainnet" : "testnet";

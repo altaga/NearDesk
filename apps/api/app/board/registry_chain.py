@@ -25,7 +25,7 @@ import os
 import time
 from typing import Any, Dict, Optional
 
-from app.config import settings
+from app.config import settings, NETWORK_DEFAULTS
 from app.near_chain.contract_ops import call_contract, read_contract
 from app.near_chain.onchain import b58encode, near_onchain
 from app.board.keys import board_key
@@ -35,7 +35,7 @@ logger = logging.getLogger("neardesk.registry")
 # The account that hosts the registry contract.
 REGISTRY_CONTRACT_ID = (
     os.getenv("NEARDESK_REGISTRY_CONTRACT")
-    or "registry-v2.neardesk-op-7708.testnet"
+    or NETWORK_DEFAULTS[settings.NEAR_NETWORK]["registry"]
 )
 
 # The kind of declaration this contract understands.
