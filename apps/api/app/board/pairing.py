@@ -228,8 +228,19 @@ class BoardPairingManager:
             PAIRING_FILE.unlink()
         except FileNotFoundError:
             pass
+        # The registry remembers which operator enrolled this serial and refuses everyone else:
+        # a factory reset must forget it too, or the next owner is locked out of their own board.
+        serial = identity.board_id()
+        registry = self._read_registry()
+        for account in list(registry):
+            kept = [entry for entry in registry[account] if entry.get("board_id") != serial]
+            if kept:
+                registry[account] = kept
+            else:
+                del registry[account]
+        self._write_registry(registry)
         self._ensure_pairing_file()
-        logger.info("BOARD RELEASED: ownership cleared, the board is unassigned again")
+        logger.info("BOARD RELEASED: ownership and registry entries cleared, the board is unassigned again")
 
     def claim_board(
         self,

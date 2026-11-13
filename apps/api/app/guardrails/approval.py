@@ -1,4 +1,5 @@
 import uuid
+from app.guardrails.policy import check_command
 import time
 import logging
 from typing import Dict, Any, List, Optional
@@ -63,7 +64,17 @@ class ApprovalManager:
             # If this was a shell command approval, execute it with runtime injected vault secrets
             if req.action_type == "shell_execution":
                 cmd = req.payload.get("command", "")
-                if cmd:
+                refused = check_command(cmd) if cmd else None
+                if refused:
+                    # The second line of defence: some commands never run, even when approved.
+                    logger.warning(f"GUARDRAIL: command refused by policy ({refused}): {cmd[:80]}")
+                    req.payload["execution_result"] = {
+                        "exit_code": None,
+                        "blocked": True,
+                        "output": f"Blocked by policy ({refused}). The command was NOT run, even though it was approved.",
+                        "executed_at": time.time(),
+                    }
+                elif cmd:
                     try:
                         import subprocess
                         import os

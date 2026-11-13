@@ -13,6 +13,8 @@ from app.memory.manager import memory_manager
 
 logger = logging.getLogger("neardesk.engine")
 
+MAX_TOOL_STEPS = 4
+
 SYSTEM_PROMPT = """You are Nova, the sovereign autonomous operator for NearDesk.
 You run on an edge-native node (NVIDIA Jetson) integrated with NEAR Protocol.
 
@@ -131,40 +133,77 @@ class ChatEngine:
                 "tool_executions": [],
             }
 
-        # Parse model response & function calls
+        # The agent loop. The model may call tools; it then needs to SEE their results to
+        # answer. Bounded, and it stops the moment an action needs the operator's approval:
+        # nothing risky runs until a human says so.
         cloud_result = res["result"]
-        choice = cloud_result["choices"][0]
-        message_obj = choice.get("message", {})
-        content = message_obj.get("content", "") or ""
-        tool_calls = message_obj.get("tool_calls", [])
-
         tool_executions = []
-        if tool_calls:
-            for tc in tool_calls:
+        metering = dict(res.get("metering", {}) or {})
+        account_budget = res.get("account_budget")
+        convo = list(full_messages)
+        stopped_for = None
+        steps = 0
+        while True:
+            message_obj = cloud_result["choices"][0].get("message", {})
+            content = message_obj.get("content", "") or ""
+            tool_calls = message_obj.get("tool_calls") or []
+            if not tool_calls:
+                break
+            if steps >= MAX_TOOL_STEPS:
+                stopped_for = "step_limit"
+                break
+            steps += 1
+            convo.append({"role": "assistant", "content": content, "tool_calls": tool_calls})
+            needs_approval = False
+            for index, tc in enumerate(tool_calls):
                 fn_name = tc.get("function", {}).get("name")
                 args_raw = tc.get("function", {}).get("arguments", "{}")
                 try:
                     args = json.loads(args_raw)
                 except Exception:
                     args = {}
-                
-                tool_output = await dispatch_tool(fn_name, args)
-                tool_executions.append({
-                    "tool": fn_name,
-                    "arguments": args,
-                    "output": tool_output
+                tool_output = await dispatch_tool(fn_name, args, session_token)
+                tool_executions.append({"tool": fn_name, "arguments": args, "output": tool_output})
+                convo.append({
+                    "role": "tool",
+                    "tool_call_id": tc.get("id") or f"call_{steps}_{index}",
+                    "content": json.dumps(tool_output, default=str)[:6000],
                 })
+                if isinstance(tool_output, dict) and tool_output.get("requires_approval"):
+                    needs_approval = True
+            if needs_approval:
+                stopped_for = "awaiting_approval"
+                break
+            nxt = await cloud_gateway.chat(session_token, chosen_tier, convo, tools=TOOL_DEFINITIONS, temperature=0.2)
+            if not nxt["ok"]:
+                # The follow-up could not run (credit used up, cloud hiccup). Keep what the tools produced.
+                stopped_for = (nxt.get("error") or {}).get("code") or "followup_failed"
+                break
+            cloud_result = nxt["result"]
+            account_budget = nxt.get("account_budget") or account_budget
+            for key in ("prompt_tokens", "completion_tokens", "cost_usd"):
+                metering[key] = (metering.get(key) or 0) + ((nxt.get("metering") or {}).get(key) or 0)
+
+        content = content.strip()
+        if not content:
+            content = self._format_tool_results_summary(tool_executions)
+        if stopped_for == "awaiting_approval":
+            content = (content + "\n\n" if content else "") + "This needs your approval before it runs. Review it in the approvals panel."
+        elif stopped_for in REFUSAL_CODES:
+            content = (content + "\n\n" if content else "") + "(I could not continue: this account has no AI budget left for another step.)"
 
         return {
             "ok": True,
-            "account_budget": res.get("account_budget"),
+            "account_budget": account_budget,
             "tier": chosen_tier,
             "route": "near_cloud",
             "model": res.get("model") or cloud_result.get("model"),
             "fallback_from": fallback_from,
-            "content": content if content else self._format_tool_results_summary(tool_executions),
+            "content": content,
             "tool_executions": tool_executions,
-            "metering": res.get("metering", {}),
+            "agent_steps": steps,
+            "stopped_for": stopped_for,
+            "metering": metering,
         }
 
     async def _handle_local_fast(self, prompt: str, session_token: Optional[str] = None) -> Optional[Dict[str, Any]]:

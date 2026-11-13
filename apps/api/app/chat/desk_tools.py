@@ -1,7 +1,7 @@
 import subprocess
 import os
 from pathlib import Path
-from typing import Dict, Any, List
+from typing import Optional, Dict, Any, List
 from app.near_ai.client import near_ai_client
 from app.near_ai.cloud import cloud_gateway
 from app.near_chain.mpc import chain_signatures
@@ -127,7 +127,7 @@ TOOL_DEFINITIONS = [
     }
 ]
 
-async def dispatch_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
+async def dispatch_tool(name: str, arguments: Dict[str, Any], session_token: Optional[str] = None) -> Dict[str, Any]:
     """Execute tool call or route through approval gate."""
     
     if name == "near_derive_address":
@@ -145,8 +145,9 @@ async def dispatch_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
             return {"ok": False, "error": str(exc)}
 
     elif name == "near_budget_status":
-        status = await cloud_gateway.budget(None)
-        return status or {"ok": False, "error": "The cloud ledger needs the operator session; ask in chat instead."}
+        # The ledger lives in the cloud, not on this board: ask it with the operator's own session.
+        status = await cloud_gateway.budget(session_token)
+        return status or {"ok": False, "error": "The cloud ledger could not be read right now."}
 
     elif name == "near_tee_attestation":
         return await near_ai_client.get_tee_attestation()
