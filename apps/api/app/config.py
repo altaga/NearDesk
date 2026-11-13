@@ -38,6 +38,9 @@ class Settings(BaseSettings):
     # NEAR Blockchain Configuration
     NEAR_NETWORK: Literal["testnet", "mainnet"] = Field(default="testnet")
     NEAR_RPC_URL: str = Field(default="https://rpc.testnet.fastnear.com")
+    NEAR_MAINNET_RPC_URL: str = Field(default="https://rpc.mainnet.fastnear.com")
+    # Hard cap, in USD, for one swap the board signs with its own wallet.
+    SWAP_MAX_USD: float = Field(default=25.0)
     NEAR_ACCOUNT_ID: str = Field(default="")
     NEAR_PRIVATE_KEY: str = Field(default="")
     

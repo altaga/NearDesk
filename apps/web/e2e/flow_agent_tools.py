@@ -50,6 +50,22 @@ R.check("agent-near", "the agent prepares a real 1Click swap and it waits for th
 for a in pending_for("quote_id"):
     api(BOARD, "POST", f"/v1/approvals/{a['id']}/resolve", tok, {"approved": False})
 
+# the board's own mainnet wallet signs approved swaps, inside hard limits (no funds are ever moved by this test)
+w = api(BOARD, "GET", "/v1/near/wallet", tok)[1]
+R.check("agent-wallet", "the board wallet is its own DID account, with a per-swap cap", w.get("account_id") and w.get("did") == "did:near:" + w.get("account_id", "") and w.get("swap_max_usd") == 25.0, f"{w.get('account_id', '')[:12]}.. cap={w.get('swap_max_usd')}")
+OWNER = "a69d770c221f3f4b9ed0dc913a201940a355deeceb112a55b340a5cf30ee1ed6"
+for amt, code in (("100", "OVER_CAP"), ("1", "WALLET_NEEDS_GAS" if w.get("near_balance", 0) < 0.02 else None)):
+    s, b = api(BOARD, "POST", "/v1/near/intents/prepare", tok, {"asset_in": "NEAR", "asset_out": "USDC", "amount_in": amt, "recipient": OWNER})
+    if s != 200:
+        R.check("agent-wallet", f"swap of {amt} NEAR prepared", False, f"{s} {str(b)[:80]}")
+        continue
+    s, r = api(BOARD, "POST", f"/v1/approvals/{b['approval_id']}/resolve", tok, {"approved": True}, timeout=90)
+    ex = (r.get("payload") or {}).get("execution_result") or {}
+    if code:
+        R.check("agent-wallet", f"approved swap of {amt} NEAR is refused with {code} and signs nothing", ex.get("code") == code and not ex.get("tx_hash"), ex.get("output", "")[:90])
+    else:
+        R.check("agent-wallet", f"funded wallet: swap of {amt} NEAR is submitted", ex.get("status") == "submitted", json.dumps(ex)[:90])
+
 # jobs and vault names
 s, b, tools = chat("List the background jobs and the vault secret names.", "heavy")
 R.check("agent-ops", "jobs and vault names via tools", "list_jobs" in tools and "list_vault_secrets" in tools, f"tools={tools}")

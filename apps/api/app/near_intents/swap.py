@@ -292,8 +292,13 @@ class NearIntentsClient:
         amount_in: str,
         slippage_tolerance_bps: int = 50,
         recipient: Optional[str] = None,
+        executable: bool = False,
     ) -> Dict[str, Any]:
-        """Fetch a live swap quote from the 1Click solver network."""
+        """Fetch a live swap quote from the 1Click solver network.
+
+        `executable=True` asks for a binding quote with a deposit address (dry=false). Funds only move
+        when someone sends the input asset to that address; asking for it moves nothing.
+        """
         catalog = await self.get_catalog()
         origins = self._select_candidates(asset_in, catalog)
         destinations = self._select_candidates(asset_out, catalog)
@@ -335,13 +340,13 @@ class NearIntentsClient:
                     "destinationAsset": destination.get("assetId"),
                     "amount": amount_base,
                     "slippageTolerance": int(slippage_tolerance_bps),
-                    "depositType": "INTENTS",
+                    "depositType": "ORIGIN_CHAIN" if executable else "INTENTS",
                     "refundType": "INTENTS",
                     "recipientType": "DESTINATION_CHAIN",
                     "recipient": recipient_id,
                     "refundTo": refund_to,
                     "deadline": deadline.isoformat().replace("+00:00", "Z"),
-                    "dry": True,
+                    "dry": not executable,
                 }
 
                 try:
@@ -457,6 +462,8 @@ class NearIntentsClient:
             "withdraw_fee": quote.get("withdrawFee"),
             "refund_fee": quote.get("refundFee"),
             "quote_id": body.get("correlationId"),
+            "deposit_address": quote.get("depositAddress"),
+            "deposit_memo": quote.get("depositMemo"),
             "quote_signature": body.get("signature"),
             "quote_timestamp": body.get("timestamp"),
             "recipient": recipient_id,
@@ -502,6 +509,62 @@ class NearIntentsClient:
                 f"to {quote['recipient']}"
             ),
         }
+
+    async def build_deposit(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+        """For an approved swap: a binding quote and the exact NEAR transaction the operator's wallet must sign.
+
+        The board holds no mainnet key. It only describes the transfer; nothing moves until the wallet signs.
+        """
+        quote = await self.get_quote(
+            asset_in=payload["asset_in"], asset_out=payload["asset_out"], amount_in=payload["amount_in"],
+            slippage_tolerance_bps=int(payload.get("quote", {}).get("slippage_bps", 50)),
+            recipient=payload.get("recipient") or None, executable=True,
+        )
+        if quote.get("chain_in") != "near":
+            raise IntentsError(f"Only swaps that start on NEAR can be signed from a NEAR wallet (this one starts on {quote.get('chain_in')}).")
+        if not quote.get("deposit_address"):
+            raise IntentsError("1Click returned no deposit address.")
+        contract = _near_token_contract(quote["asset_in_id"])
+        return {
+            "ok": True,
+            "deposit_address": quote["deposit_address"],
+            "deadline": quote.get("deadline"),
+            "amount_in": quote["amount_in"],
+            "amount_in_base": quote["amount_in_base"],
+            "expected_out": quote["amount_out"],
+            "min_amount_out": quote["min_amount_out"],
+            "recipient": quote["recipient"],
+            "network": "mainnet",
+            "transaction": {
+                "receiver_id": contract,
+                "actions": [{
+                    "type": "FunctionCall", "method": "ft_transfer", "gas": "30000000000000", "deposit": "1",
+                    "args": {"receiver_id": quote["deposit_address"], "amount": quote["amount_in_base"], "memo": "NearDesk 1Click swap"},
+                }],
+            },
+        }
+
+    async def submit_deposit(self, tx_hash: str, deposit_address: str) -> Dict[str, Any]:
+        """Tell 1Click the deposit was sent, so the solvers can pick it up quickly."""
+        async with httpx.AsyncClient(timeout=20.0) as client:
+            res = await client.post(f"{self.base_url}/deposit/submit", headers=self._headers(), json={"txHash": tx_hash, "depositAddress": deposit_address})
+        if res.status_code not in (200, 201):
+            raise IntentsError(self._api_error(res))
+        return res.json()
+
+    async def status(self, deposit_address: str) -> Dict[str, Any]:
+        async with httpx.AsyncClient(timeout=20.0) as client:
+            res = await client.get(f"{self.base_url}/status", headers=self._headers(), params={"depositAddress": deposit_address})
+        if res.status_code != 200:
+            raise IntentsError(self._api_error(res))
+        return res.json()
+
+
+def _near_token_contract(asset_id: str) -> str:
+    """'nep141:wrap.near' -> 'wrap.near'. Only NEAR-native tokens can be deposited from a NEAR wallet."""
+    if not str(asset_id).startswith("nep141:"):
+        raise IntentsError("This asset is not a NEAR token; a NEAR wallet cannot fund it.")
+    return str(asset_id).split(":", 1)[1]
 
 
 def _is_implicit_account(value: str) -> bool:

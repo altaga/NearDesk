@@ -3,6 +3,7 @@ from fastapi import FastAPI, HTTPException, Header, Body, Request, Response, Que
 from fastapi.middleware.cors import CORSMiddleware
 from app.near_ai.cloud import cloud_gateway
 from app.chat.desk_tools import request_swap_approval
+from app.near_chain.swap_exec import execute_approved_swap, wallet_status
 from pydantic import BaseModel
 from typing import List, Dict, Any, Optional, Literal
 import json
@@ -478,7 +479,15 @@ async def resolve_approval(
     )
     if not resolved:
         raise HTTPException(status_code=404, detail="Approval request not found")
+    if req.approved and resolved.action_type == "intent_swap":
+        # One approval, one swap: the board signs the deposit with its own wallet (or says why it did not).
+        await execute_approved_swap(resolved)
     return resolved
+
+@app.get("/v1/near/wallet")
+async def board_wallet(session: Dict[str, Any] = Depends(require_session)):
+    """The board's own mainnet wallet: where to fund it, what it holds, the per-swap cap."""
+    return await wallet_status()
 
 @app.post("/v1/board/terminal")
 async def submit_terminal_command(req: TerminalCommandRequest, session: Dict[str, Any] = Depends(require_session)):

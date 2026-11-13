@@ -106,15 +106,11 @@ class ApprovalManager:
                         }
 
             elif req.action_type == "intent_swap":
-                # The desk quotes and gates the intent, but it does not sign the
-                # Intents deposit transaction. Say so instead of implying a swap.
+                # Signing is async and talks to the chain: the resolve endpoint runs it right after this
+                # (near_chain/swap_exec.py). Until then nothing has moved.
                 req.payload["execution_result"] = {
-                    "status": "not_executed",
-                    "output": (
-                        "Quote approved by the operator. The Intents deposit "
-                        "transaction was not signed by the desk, so no swap was "
-                        "broadcast."
-                    ),
+                    "status": "pending_execution",
+                    "output": "Approved. The board wallet is about to sign the deposit.",
                     "executed_at": time.time()
                 }
 
