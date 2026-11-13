@@ -167,7 +167,9 @@ async def pair_status():
 async def pair_claim(req: ClaimRequest):
     """Claim and provision the emulated Jetson with the operator's NEAR address."""
     state = load_pairing_state()
-    owner = req.near_account or "a69d770c221f3f4b9ed0dc913a201940a355deeceb112a55b340a5cf30ee1ed6"
+    owner = req.near_account
+    if not owner:
+        raise HTTPException(status_code=422, detail="near_account is required to claim this board.")
     b_id = req.board_id or BOARD_ID
 
     state["paired"] = True

@@ -1,12 +1,16 @@
 const { createHmac } = require("crypto");
 
-const secret = process.env.DESK_AUTH_SECRET || "neardesk_local_secret";
-const accountId = process.argv[2] || "a69d770c221f3f4b9ed0dc913a201940a355deeceb112a55b340a5cf30ee1ed6";
+const secret = process.env.DESK_AUTH_SECRET;
+const accountId = process.argv[2];
+if (!secret || !accountId) {
+  console.error("Usage: DESK_AUTH_SECRET=<secret> node mint-test-session.cjs <near-account-id>");
+  process.exit(1);
+}
 const now = Math.floor(Date.now() / 1000);
 
 const payload = {
   sub: accountId,
-  pk: "ed25519:CDPwZWW3XUmHroasb9GKj2xXHJvHCqvoKfyk5wXSgujT",
+  pk: "ed25519:test",
   role: "guest_fenced",
   is_owner: false,
   network: "testnet",

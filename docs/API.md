@@ -155,7 +155,7 @@ answers with the same shape the fleet pane has always used:
 
 ```json
 {
-  "operator": "a69d770c221f3f4b9ed0dc913a201940a355deeceb112a55b340a5cf30ee1ed6",
+  "operator": "operator.testnet",
   "boards": [
     {
       "board_id": "JetsonNano0F9C50D4",
@@ -163,7 +163,7 @@ answers with the same shape the fleet pane has always used:
       "endpoint": "http://192.168.55.1:8000",
       "connection_type": "on-chain",
       "paired_at": 277395704,
-      "owner": "a69d770c221f3f4b9ed0dc913a201940a355deeceb112a55b340a5cf30ee1ed6",
+      "owner": "operator.testnet",
       "on_chain_registration": "signed",
       "declaration_verified": true,
       "declaration_pubkey": "ed25519:8fzv1QK..."
@@ -403,7 +403,7 @@ a symbol with a chain (`USDC@sol`), or a raw asset id from the live catalog
   "time_estimate": 10, "withdraw_fee": "0", "refund_fee": "0",
   "quote_id": "8ce4add9-1354-4933-aee2-94cba72ba2be",
   "quote_signature": "ed25519:5mby...", "quote_timestamp": "2026-11-12T23:32:45Z",
-  "recipient": "a69d770c...", "refund_to": "a69d770c..."
+  "recipient": "operator.testnet", "refund_to": "operator.testnet"
 }
 ```
 
@@ -437,9 +437,9 @@ Intents deposit transaction, so nothing is broadcast.
     "asset_in": "wNEAR", "asset_out": "USDC",
     "amount_in": "2", "expected_out": "6.812047",
     "min_amount_out": "6.777986",
-    "recipient": "a69d770c...",
+    "recipient": "operator.testnet",
     "quote_id": "5a4bfb9e-...", "execution": "quote_only",
-    "description": "Execute NEAR Intent cross-chain swap: 2 wNEAR -> 6.812047 USDC to a69d770c..."
+    "description": "Execute NEAR Intent cross-chain swap: 2 wNEAR -> 6.812047 USDC to operator.testnet"
   }
 }
 ```
