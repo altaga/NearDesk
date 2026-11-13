@@ -2,7 +2,7 @@
 set -euo pipefail
 
 echo "=========================================================="
-echo "  NearDesk Sovereign Jetson Nano Board Container Booting  "
+echo "  NearDesk Sovereign Jetson Nano Board Booting             "
 echo "  Platform: NVIDIA Jetson Nano (4GB Unified LPDDR4)       "
 echo "  L4T Release: R32.7.1 (BOARD: t210ref)                   "
 echo "=========================================================="
@@ -10,10 +10,25 @@ echo "=========================================================="
 STATE_DIR="${STATE_DIR:-/home/jetson/.config/neardesk}"
 DATA_DIR="${DATA_DIR:-/home/jetson/data}"
 WORKSPACE_DIR="${DESK_ROOT:-/home/jetson/workspace}"
-BOARD_ID="${NEARDESK_BOARD_ID:-jetson-nano-board-01}"
 HOST_PORT="${HOST_PORT:-8000}"
 
 mkdir -p "$STATE_DIR" "$DATA_DIR" "$WORKSPACE_DIR"
+
+# The board's serial: JetsonNano + 8 uppercase hex digits. Assigned once and
+# kept on the board's own disk, so this board keeps its serial across
+# restarts and two boards never answer with the same name.
+BOARD_ID="${NEARDESK_BOARD_ID:-}"
+if ! [[ "$BOARD_ID" =~ ^JetsonNano[0-9A-F]{8}$ ]]; then
+    SERIAL_FILE="$DATA_DIR/board_id"
+    if [ -f "$SERIAL_FILE" ] && grep -qE '^JetsonNano[0-9A-F]{8}$' "$SERIAL_FILE"; then
+        BOARD_ID="$(tr -d '[:space:]' < "$SERIAL_FILE")"
+    else
+        BOARD_ID="JetsonNano$(od -An -tx1 -N4 /dev/urandom | tr -d ' \n' | tr 'a-f' 'A-F')"
+        printf '%s\n' "$BOARD_ID" > "$SERIAL_FILE"
+    fi
+fi
+export NEARDESK_BOARD_ID="$BOARD_ID"
+echo "==> Board serial: $BOARD_ID"
 
 # Initialize README in workspace if empty
 if [ ! -f "$WORKSPACE_DIR/README.md" ]; then
@@ -21,7 +36,7 @@ if [ ! -f "$WORKSPACE_DIR/README.md" ]; then
 # NearDesk NVIDIA Jetson Nano Edge Station (Test Board)
 
 Welcome to the sovereign edge operator environment.
-- Hardware: NVIDIA Jetson Nano Developer Kit (4GB Emulated)
+- Hardware: NVIDIA Jetson Nano Developer Kit (4GB)
 - OS: Linux for Tegra (L4T R32.7.1)
 - Operator: jetson (UID 1000)
 - Workspace: /home/jetson/workspace
@@ -29,26 +44,10 @@ Welcome to the sovereign edge operator environment.
 EOF
 fi
 
-# Ensure pairing state exists
+# The board starts unpaired, like a physical Jetson out of the box: the API
+# creates its (unowned) pairing state on first run. Whoever claims the pairing
+# code from a signed-in desk becomes its owner; nothing is preset here.
 PAIRING_FILE="$DATA_DIR/pairing_state.json"
-if [ ! -f "$PAIRING_FILE" ]; then
-  cat <<EOF > "$PAIRING_FILE"
-{
-  "paired": true,
-  "board_id": "$BOARD_ID",
-  "hardware_type": "NVIDIA Jetson Nano Developer Kit (4GB)",
-  "ip_address": "http://127.0.0.1:$HOST_PORT",
-  "connection_type": "Docker Jetson Nano Test Bridge",
-  "near_owner": "${NEAR_ACCOUNT_ID:-a69d770c221f3f4b9ed0dc913a201940a355deeceb112a55b340a5cf30ee1ed6}",
-  "authorized_operators": [
-    "${NEAR_ACCOUNT_ID:-a69d770c221f3f4b9ed0dc913a201940a355deeceb112a55b340a5cf30ee1ed6}"
-  ],
-  "paired_at": $(date +%s),
-  "status": "ready",
-  "is_emulator": true
-}
-EOF
-fi
 
 # Also link into STATE_DIR for compatibility
 ln -sf "$PAIRING_FILE" "$STATE_DIR/pairing_state.json" 2>/dev/null || cp "$PAIRING_FILE" "$STATE_DIR/pairing_state.json"
@@ -101,7 +100,7 @@ python -m neardesk_agent &
 AGENT_PID=$!
 
 echo "==> Jetson Nano Board online and operational (ID: $BOARD_ID)!"
-echo "==> Listening on container ports 8000 & 8800 (mapped to host 8000 / 18101)"
+echo "==> Listening on container port 8000 (mapped to the host ports of this board)"
 
 # Keep container running and wait on the API process
 wait "$API_PID"

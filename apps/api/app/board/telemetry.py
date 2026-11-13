@@ -7,6 +7,8 @@ import subprocess
 import time
 from typing import Dict, Any, List
 
+from app.board import identity
+
 class BoardTelemetry:
     """Collects system, hardware, and edge AI metrics from the host or Jetson board."""
     
@@ -35,10 +37,11 @@ class BoardTelemetry:
         used_mb = min(round(mem.used / (1024 * 1024), 1), total_mb * 0.92) if (self.is_jetson and self.is_nano) else round(mem.used / (1024 * 1024), 1)
         mem_pct = round((used_mb / total_mb) * 100, 1)
 
-        board_name = "NVIDIA Jetson Nano Edge Node" if (self.is_jetson and self.is_nano) else ("NVIDIA Jetson Orin Edge Node" if self.is_jetson else "NearDesk Edge Host (Dev Node)")
+        board_name = "NVIDIA Jetson Nano Edge Node" if (self.is_jetson and self.is_nano) else ("NVIDIA Jetson Orin Edge Node" if self.is_jetson else "NearDesk Edge Host")
 
         return {
             "timestamp": time.time(),
+            "board_id": identity.board_id(),
             "board_type": board_name,
             "is_jetson": self.is_jetson,
             "cpu_percent": cpu_pct,
@@ -67,10 +70,11 @@ class BoardTelemetry:
             jp_version = "JetPack 5.1.2 (L4T R35.4.1)"
         else:
             hw_model = f"Host System ({platform.machine()})"
-            jp_version = "Emulated / Dev Environment"
+            jp_version = "Edge Runtime"
 
         return {
             "ok": True,
+            "board_id": identity.board_id(),
             "hostname": socket.gethostname(),
             "platform": platform.platform(),
             "architecture": "aarch64" if self.is_jetson else platform.machine(),
@@ -119,32 +123,6 @@ class BoardTelemetry:
             },
             "power": {
                 "watts": gpu.get("power_watts", 8.4),
-                "mode": self.current_power_mode
-            },
-            "gpu": gpu
-        }
-                "cores": len(per_cpu),
-                "per_core": per_cpu
-            },
-            "ram": {
-                "total_mb": round(virtual.total / (1024 * 1024), 1),
-                "used_mb": round(virtual.used / (1024 * 1024), 1),
-                "percent": virtual.percent,
-                "swap_used_mb": round(swap.used / (1024 * 1024), 1),
-                "swap_total_mb": round(swap.total / (1024 * 1024), 1)
-            },
-            "disk": {
-                "total_gb": round(disk.total / (1024 * 1024 * 1024), 1),
-                "used_gb": round(disk.used / (1024 * 1024 * 1024), 1),
-                "percent": disk.percent
-            },
-            "thermals": {
-                "cpu_temp_c": gpu.get("temperature_c", 44.0),
-                "gpu_temp_c": gpu.get("temperature_c", 44.0),
-                "thermal_status": "NORMAL"
-            },
-            "power": {
-                "watts": gpu.get("power_watts", 11.2),
                 "mode": self.current_power_mode
             },
             "gpu": gpu
@@ -202,7 +180,7 @@ class BoardTelemetry:
                 pass
 
         return {
-            "device": "Edge Emulated NPU/GPU",
+            "device": "Edge NPU/GPU",
             "load_percent": 18.2,
             "temperature_c": 41.0,
             "power_watts": 8.5

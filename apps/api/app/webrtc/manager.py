@@ -6,6 +6,7 @@ import time
 from typing import Dict, Any, Optional, Set
 from aiortc import RTCPeerConnection, RTCSessionDescription, RTCConfiguration, RTCIceServer
 from app.board.telemetry import telemetry_collector
+from app.board import identity
 from app.config import settings
 
 logger = logging.getLogger("neardesk.webrtc")
@@ -63,9 +64,11 @@ class WebRTCP2PManager:
 
                     elif msg_type == "chat":
                         prompt = data.get("prompt", "")
+                        # The P2P channel is the transport, not a second brain:
+                        # the reasoning still happens in the NEAR AI cloud.
                         channel.send(json.dumps({
                             "type": "chat_chunk",
-                            "chunk": f"[Jetson Orin P2P]: Respuesta directa sin Cloudflare para {near_account or 'operador'}: {prompt}"
+                            "chunk": f"[{identity.board_id()} P2P]: Peticion recibida por el canal P2P de {near_account or 'operador'}: {prompt}"
                         }))
                         channel.send(json.dumps({"type": "chat_done"}))
 

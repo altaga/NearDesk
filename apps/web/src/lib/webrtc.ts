@@ -50,6 +50,16 @@ class WebRTCP2PClient {
 
     this.setState("connecting");
 
+    // The signed operator session identifies who opened the P2P channel.
+    let sessionToken: string | null = null;
+    try {
+      const raw = window.localStorage.getItem("neardesk_wallet_session");
+      const parsed = raw ? JSON.parse(raw) : null;
+      sessionToken = parsed?.connected && parsed?.token ? parsed.token : null;
+    } catch {
+      sessionToken = null;
+    }
+
     try {
       // 1. Fetch public STUN servers for NAT Traversal
       const iceServers = [
@@ -66,7 +76,7 @@ class WebRTCP2PClient {
       });
 
       this.dc.onopen = () => {
-        console.log("[WebRTC P2P] DataChannel OPEN directly to Jetson Orin!");
+        console.log("[WebRTC P2P] DataChannel OPEN directly to the Jetson board!");
         this.setState("connected");
         this.send({ type: "ping" });
       };
@@ -120,7 +130,10 @@ class WebRTCP2PClient {
       // 4. Send initial SDP Offer to Jetson signaling endpoint
       const res = await fetch("/v1/webrtc/offer", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {}),
+        },
         body: JSON.stringify({
           sdp: sdpToSend,
           type: typeToSend,

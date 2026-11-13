@@ -32,8 +32,8 @@ _DEFAULT_EXPERTS = [
     },
     {
         "name": "JetsonArchitect",
-        "angle": "Embedded system efficiency, Jetson Orin thermal envelope, Tegrastats telemetry, and optimal local vs cloud workload partition.",
-        "method": "1. Sample Tegrastats telemetry (CPU, GPU, RAM, Thermals, NV power mode).\n2. Assess local compute availability vs strict $10 cloud budget.\n3. Optimize execution path for deterministic real-time response and zero memory leaks."
+        "angle": "Embedded system efficiency, Jetson Nano thermal envelope, Tegrastats telemetry, and optimal edge vs cloud workload partition.",
+        "method": "1. Sample Tegrastats telemetry (CPU, GPU, RAM, Thermals, NV power mode).\n2. Assess the board's compute availability vs strict $10 cloud budget.\n3. Optimize execution path for deterministic real-time response and zero memory leaks."
     }
 ]
 

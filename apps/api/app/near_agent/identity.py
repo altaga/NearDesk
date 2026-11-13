@@ -16,7 +16,7 @@ class AgentIdentityManager:
             "name": f"{self.agent_name} — NearDesk Sovereign Edge Station",
             "version": self.version,
             "owner": self.account_id,
-            "hardware_node": "NVIDIA Jetson Orin Edge Platform",
+            "hardware_node": "NVIDIA Jetson Nano Edge Platform",
             "registry_status": "registered_active",
             "near_ai_hub_url": f"https://app.near.ai/agents/{self.account_id}",
             "capabilities": [
@@ -32,9 +32,9 @@ class AgentIdentityManager:
                     "description": "Cross-chain liquidity routing and execution via autonomous intent solvers"
                 },
                 {
-                    "name": "Private Edge Inference",
-                    "runtime": "Edge Native / Ollama",
-                    "description": "Zero-leakage local processing for sensitive files and terminal execution"
+                    "name": "Sovereign Hardware Custody",
+                    "runtime": "Edge Node (Jetson Nano)",
+                    "description": "Keys, approval gates and the hardware stay on the board; the reasoning runs in the NEAR AI cloud with hardware attestation"
                 },
                 {
                     "name": "Hardware-Verified TEE Ingestion",

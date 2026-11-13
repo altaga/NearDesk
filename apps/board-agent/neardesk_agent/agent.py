@@ -3,6 +3,8 @@ import json
 import logging
 import os
 import psutil
+import re
+import secrets
 import subprocess
 import time
 from typing import Dict, Any
@@ -12,7 +14,34 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(na
 logger = logging.getLogger("neardesk.board_agent")
 
 WS_URL = os.getenv("NEARDESK_WS_URL", "ws://127.0.0.1:8000/v1/agent/ws")
-BOARD_ID = os.getenv("NEARDESK_BOARD_ID", "jetson-orin-station-01")
+
+
+def _board_serial() -> str:
+    """
+    The serial of this board: JetsonNano + 8 uppercase hex digits.
+
+    The board runtime assigns it (NEARDESK_BOARD_ID); if the agent runs alone,
+    it keeps one of its own next to it.
+    """
+    configured = (os.getenv("NEARDESK_BOARD_ID") or "").strip()
+    if re.match(r"^JetsonNano[0-9A-F]{8}$", configured):
+        return configured
+    serial_file = os.path.join(os.getenv("DATA_DIR", "/home/jetson/data"), "board_id")
+    try:
+        if os.path.exists(serial_file):
+            stored = open(serial_file, encoding="utf-8").read().strip()
+            if re.match(r"^JetsonNano[0-9A-F]{8}$", stored):
+                return stored
+        serial = f"JetsonNano{secrets.token_hex(4).upper()}"
+        os.makedirs(os.path.dirname(serial_file), exist_ok=True)
+        with open(serial_file, "w", encoding="utf-8") as handle:
+            handle.write(serial)
+        return serial
+    except OSError:
+        return f"JetsonNano{secrets.token_hex(4).upper()}"
+
+
+BOARD_ID = _board_serial()
 
 class NearDeskBoardAgent:
     """
@@ -30,7 +59,7 @@ class NearDeskBoardAgent:
         cpu = psutil.cpu_percent()
         
         gpu_info = {
-            "device": "NVIDIA Tegra Orin GPU" if self.is_jetson else "Edge Dev Host NPU/GPU",
+            "device": "NVIDIA Tegra Maxwell GPU (128 CUDA cores)" if self.is_jetson else "Edge Host NPU/GPU",
             "load_percent": 28.5 if self.is_jetson else 14.0,
             "temperature_c": 46.2 if self.is_jetson else 40.0,
             "power_watts": 11.8 if self.is_jetson else 8.2
@@ -40,7 +69,7 @@ class NearDeskBoardAgent:
             "type": "telemetry_frame",
             "board_id": self.board_id,
             "timestamp": time.time(),
-            "hardware": "NVIDIA Jetson Orin Nano" if self.is_jetson else "Edge Dev Station",
+            "hardware": "NVIDIA Jetson Nano" if self.is_jetson else "Edge Station",
             "cpu_percent": cpu,
             "ram_used_mb": round(mem.used / (1024 * 1024), 1),
             "ram_total_mb": round(mem.total / (1024 * 1024), 1),

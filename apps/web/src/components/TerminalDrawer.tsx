@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { Terminal, ChevronUp, ChevronDown, CornerDownLeft } from "lucide-react";
+import { authedFetch } from "../lib/api";
 
 interface TerminalDrawerProps {
   onCommandSubmitted?: () => void;
@@ -11,8 +12,8 @@ export const TerminalDrawer: React.FC<TerminalDrawerProps> = ({ onCommandSubmitt
   const [isOpen, setIsOpen] = useState<boolean>(false);
   const [cmd, setCmd] = useState<string>("");
   const [logs, setLogs] = useState<string[]>([
-    "neardesk-edge-node login: operator (ttyTHS0)",
-    "Linux jetson-orin 5.10.104-tegra #1 SMP PREEMPT aarch64 GNU/Linux",
+    "Edge station terminal.",
+    "Commands are executed by the board's own shell after operator approval.",
     "NEAR Protocol MPC signer client v1.signer ready.",
     "Hardware approval gates: ARMED.",
   ]);
@@ -26,7 +27,7 @@ export const TerminalDrawer: React.FC<TerminalDrawerProps> = ({ onCommandSubmitt
     setCmd("");
 
     try {
-      const res = await fetch("/v1/board/terminal", {
+      const res = await authedFetch("/v1/board/terminal", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ command: currentCmd }),

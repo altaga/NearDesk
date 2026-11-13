@@ -98,7 +98,8 @@ export const DeskHeader: React.FC<DeskHeaderProps> = ({
         <span className="text-[#2C313C]">/</span>
 
         <span className="text-[11px] text-[#7E8492] font-medium tracking-tight">
-          {telemetry?.is_jetson ? "NVIDIA Jetson Orin" : "Edge Station"}
+          {/* The board names its own hardware: nothing here is assumed. */}
+          {telemetry?.board_type || "Edge Station"}
         </span>
 
         <span className="text-[10px] font-mono uppercase text-[#00EC97]/80 bg-[#00EC97]/8 border border-[#00EC97]/20 px-1.5 py-0.2 rounded-sm ml-1">

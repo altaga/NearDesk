@@ -2,13 +2,14 @@
 
 import React, { useState } from "react";
 import { Terminal, CornerDownLeft, Shield, Check, RefreshCw } from "lucide-react";
+import { authedFetch } from "../../lib/api";
 
 export const TerminalPane: React.FC = () => {
   const [cmd, setCmd] = useState<string>("");
   const [executing, setExecuting] = useState<boolean>(false);
   const [logs, setLogs] = useState<string[]>([
-    "neardesk-edge-node login: operator (ttyTHS0)",
-    "Linux jetson-orin 5.10.104-tegra #1 SMP PREEMPT aarch64 GNU/Linux",
+    "Edge station terminal.",
+    "Commands are executed by the board's own shell after operator approval.",
     "NEAR Protocol MPC signer client v1.signer ready.",
     "Hardware approval gates: ARMED.",
     "Type any command to execute on edge station (e.g. uname -a, tegrastats, ls -la).",
@@ -24,7 +25,7 @@ export const TerminalPane: React.FC = () => {
     setExecuting(true);
 
     try {
-      const res = await fetch("http://localhost:8000/v1/board/terminal", {
+      const res = await authedFetch("/v1/board/terminal", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ command: currentCmd }),

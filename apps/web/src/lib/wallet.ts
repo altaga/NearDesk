@@ -1,6 +1,7 @@
 "use client";
 
-import { signChallengeLocally } from "./crypto_signer";
+import { p2pClient } from "./webrtc";
+import { verifyNearSignature } from "./nep413";
 
 export type WalletProvider = "operator_node" | "private_key" | "mynearwallet" | "meteor" | "injected";
 
@@ -20,8 +21,91 @@ export interface WalletSession {
 }
 
 const STORAGE_KEY = "neardesk_wallet_session";
+const METEOR_KEYSTORE_PREFIX = "_meteor_wallet";
 const RPC_TESTNET = "https://rpc.testnet.near.org";
 const RPC_MAINNET = "https://rpc.mainnet.near.org";
+
+/**
+ * How long to wait for the wallet extension to answer a sign-in request.
+ * Without this the button stays on "Connecting..." forever if the popup is
+ * dismissed or the extension bridge is silent.
+ */
+const SIGNIN_TIMEOUT_MS = 90_000;
+
+/** Gateway statuses that mean "the relay is momentarily down", not "you are wrong". */
+const TRANSIENT_STATUSES = [502, 503, 504];
+
+/**
+ * POST JSON with retries against a flaky connection.
+ *
+ * A single failed POST must not throw the operator out of the login: retry a
+ * couple of times, and only then report it, saying what actually failed.
+ */
+async function postJsonWithRetry(
+  url: string,
+  body: Record<string, unknown>,
+  attempts = 3
+): Promise<Response> {
+  let lastResponse: Response | null = null;
+  let lastError: unknown = null;
+
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    try {
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      if (!TRANSIENT_STATUSES.includes(res.status)) return res;
+      lastResponse = res;
+      lastError = new Error(`HTTP ${res.status}`);
+    } catch (err) {
+      lastError = err;
+    }
+    if (attempt < attempts - 1) {
+      await new Promise((r) => setTimeout(r, 800 * (attempt + 1)));
+    }
+  }
+
+  if (lastResponse) return lastResponse;
+  throw lastError instanceof Error
+    ? lastError
+    : new Error("The desk gateway did not answer.");
+}
+
+/**
+ * Turn a failed response into an honest message.
+ *
+ * A service that is momentarily down is not a wrong wallet: say which one it
+ * was, so the operator does not go plugging in hardware that is fine.
+ */
+async function gatewayErrorMessage(res: Response): Promise<string> {
+  const payload = await res.json().catch(() => ({}));
+  const code = payload?.code || payload?.error?.code;
+
+  if (code === "BOARD_OFFLINE") {
+    return "The desk API is not answering right now. Your wallet is fine - retry in a few seconds.";
+  }
+  if (TRANSIENT_STATUSES.includes(res.status)) {
+    return `The desk API is temporarily unavailable (HTTP ${res.status}). Your wallet is fine - retry in a few seconds.`;
+  }
+  return (
+    payload?.detail ||
+    payload?.error?.message ||
+    payload?.error ||
+    `Request failed (HTTP ${res.status}).`
+  );
+}
+
+/** Reject a promise that takes longer than the given window. */
+function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
+  return Promise.race([
+    promise,
+    new Promise<T>((_, reject) =>
+      setTimeout(() => reject(new Error(message)), ms)
+    ),
+  ]);
+}
 
 export function getStoredWalletSession(): WalletSession | null {
   if (typeof window === "undefined") return null;
@@ -38,16 +122,78 @@ export function getStoredWalletSession(): WalletSession | null {
   }
 }
 
+/**
+ * Swap in the session the cloud re-issued after pairing a board: the account
+ * now owns one, so the session must say so (the board and the cloud trust the
+ * signed claim, not the browser).
+ */
+export function applyRefreshedSession(token: string, role: "operator_owner" | "guest_fenced"): void {
+  const current = getStoredWalletSession();
+  if (!current) return;
+  saveWalletSession({ ...current, token, role });
+}
+
 export function saveWalletSession(session: WalletSession): void {
   if (typeof window === "undefined") return;
   localStorage.setItem(STORAGE_KEY, JSON.stringify(session));
   window.dispatchEvent(new Event("neardesk_wallet_change"));
 }
 
+/**
+ * Wipes every trace of the operator session from the browser:
+ * - the NearDesk wallet session record (localStorage)
+ * - the Meteor Wallet key store entries (localStorage, prefixed)
+ * - any transient sessionStorage state
+ * - the active WebRTC P2P data channel to the edge node
+ *
+ * The connected wallet IS the session: nothing about the operator survives a
+ * disconnect, so a later visit starts from a clean slate.
+ */
 export function clearWalletSession(): void {
   if (typeof window === "undefined") return;
-  localStorage.removeItem(STORAGE_KEY);
+
+  // 1. NearDesk session record
+  try {
+    localStorage.removeItem(STORAGE_KEY);
+  } catch {
+    /* storage unavailable (private mode / disabled) */
+  }
+
+  // 2. Meteor Wallet key store leftovers
+  try {
+    const staleKeys = Object.keys(localStorage).filter((k) =>
+      k.startsWith(METEOR_KEYSTORE_PREFIX)
+    );
+    staleKeys.forEach((k) => localStorage.removeItem(k));
+  } catch {
+    /* ignore */
+  }
+
+  // 3. Transient session state
+  try {
+    sessionStorage.clear();
+  } catch {
+    /* ignore */
+  }
+
+  // 4. Close the direct P2P channel to the board
+  try {
+    p2pClient.disconnect();
+  } catch {
+    /* ignore */
+  }
+
   window.dispatchEvent(new Event("neardesk_wallet_change"));
+}
+
+/**
+ * Full sign-out: purge the session and leave the desk for the login page.
+ * Uses an absolute navigation so no React state or cached view survives.
+ */
+export function disconnectAndRedirectToLogin(): void {
+  if (typeof window === "undefined") return;
+  clearWalletSession();
+  window.location.replace("/login");
 }
 
 export async function queryNearAccountBalance(
@@ -86,84 +232,6 @@ export async function queryNearAccountBalance(
 }
 
 /**
- * 1. REAL CLIENT-SIDE CRYPTOGRAPHIC SIGNING
- * The user provides their NEAR Account ID and Ed25519 Secret Key in browser memory.
- * The browser signs the challenge using TweetNaCl Ed25519 locally.
- * The signature is verified on-chain against the NEAR RPC by the Jetson board.
- */
-export async function authenticateWithClientKey(
-  accountId: string,
-  secretKey: string,
-  network: "testnet" | "mainnet" = "testnet"
-): Promise<WalletSession> {
-  // 1. Fetch challenge from board
-  const chalRes = await fetch("/v1/auth/challenge", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ account_id: accountId }),
-  });
-
-  if (!chalRes.ok) {
-    if (chalRes.status === 502 || chalRes.status === 503 || chalRes.status === 504) {
-      throw new Error(
-        `NVIDIA Jetson board is currently offline (HTTP ${chalRes.status}). Plug in the board and wait for network initialization.`
-      );
-    }
-    const err = await chalRes.json().catch(() => ({}));
-    throw new Error(err.detail || `Challenge request failed (${chalRes.status})`);
-  }
-
-  const chal = await chalRes.json();
-  const nonce = chal.nonce;
-  const challengeMessage = chal.challenge;
-
-  // 2. Perform authentic Ed25519 cryptographic signature in browser
-  const { signatureBase64, publicKey } = signChallengeLocally(
-    challengeMessage,
-    secretKey
-  );
-
-  // 3. Submit to Jetson for on-chain AccessKey check & math verification
-  const verifyRes = await fetch("/v1/auth/verify", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      account_id: accountId,
-      public_key: publicKey,
-      signature: signatureBase64,
-      nonce: nonce,
-      network: network,
-    }),
-  });
-
-  if (!verifyRes.ok) {
-    const err = await verifyRes.json().catch(() => ({}));
-    throw new Error(err.detail || "Cryptographic verification failed on hardware");
-  }
-
-  const authResult = await verifyRes.json();
-  const { balance_near } = await queryNearAccountBalance(accountId, network);
-
-  const session: WalletSession = {
-    connected: true,
-    account_id: accountId,
-    network,
-    provider: "private_key",
-    balance_near: balance_near || 0.5,
-    public_key: authResult.public_key,
-    signature: signatureBase64,
-    token: authResult.token,
-    role: authResult.role,
-    fencing_mode: authResult.fencing_mode,
-    verified_at: authResult.signature_verified_at || Date.now(),
-    connected_at: Date.now(),
-  };
-
-  saveWalletSession(session);
-  return session;
-}
-
-/**
  * Check whether Meteor Wallet extension is installed in the browser.
  * The Meteor Wallet extension injects:
  * - window.meteorCom (direct extension communication bridge)
@@ -184,9 +252,331 @@ export function isMeteorInstalled(): boolean {
   );
 }
 
+/** Base64 -> bytes, without pulling Buffer into the browser bundle. */
+function base64ToBytes(value: string): Uint8Array {
+  const binary = atob(value);
+  const out = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) out[i] = binary.charCodeAt(i);
+  return out;
+}
+
 /**
- * 2. METEOR WALLET EXTENSION INJECTION (NEP-413 signMessage & SDK)
+ * The 32 NEP-413 nonce bytes as a plain number array.
+ *
+ * The extension bridge may carry the request as JSON (chrome extension
+ * messaging) or as a structured clone (postMessage). A Uint8Array survives
+ * the second but turns into `{"0":1,...}` in the first, and that object form
+ * breaks `Buffer.from()` on the wallet side. A plain array is read the same
+ * way by `Buffer.from()`, `new Uint8Array()` and `Object.values()`.
+ */
+function signNonceArray(value: string): number[] {
+  return Array.from(base64ToBytes(value));
+}
+
+export interface WalletChallenge {
+  challenge: string;
+  nonce: string;
+  sign_nonce: string;
+  recipient: string;
+  timestamp: number;
+  tag?: string;
+  network?: string;
+}
+
+export interface WalletSignature {
+  accountId: string;
+  publicKey: string;
+  signature: string;
+  /** Which payload framing the browser verified locally (diagnostics). */
+  mode?: string | null;
+}
+
+/**
+ * Check a signature against the challenge, in the browser.
+ *
+ * The server is the authority (it is the one that decides), but verifying
+ * locally tells us *which* wallet call produced a usable signature: the
+ * sign-in popup and the explicit message signature are not the same thing,
+ * and only one of them may cover the challenge we issued. Without this check
+ * a valid-looking signature gets sent and rejected by the server with a
+ * generic "signature does not match" message.
+ *
+ * Returns the framing that matched (or null), so the server can be told
+ * which one the browser used if it disagrees.
+ */
+async function verifySignatureLocally(
+  chal: WalletChallenge,
+  publicKey: string,
+  signature: string
+): Promise<string | null> {
+  if (!publicKey || !signature) return null;
+  try {
+    const check = await verifyNearSignature({
+      message: chal.challenge,
+      nonceBytes: base64ToBytes(chal.sign_nonce),
+      nonceText: chal.sign_nonce,
+      recipient: chal.recipient,
+      callbackUrls: windowCallbackUrls(),
+      publicKey,
+      signature,
+    });
+    return check.valid ? check.mode || "nep413" : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Candidate values for the optional `callbackUrl` field of the NEP-413
+ * payload. Meteor signs it as `None`; other wallets put the page URL there.
+ */
+function windowCallbackUrls(): string[] {
+  if (typeof window === "undefined") return [];
+  const urls = [window.location.origin, window.location.href];
+  if (window.location.pathname) {
+    urls.push(`${window.location.origin}${window.location.pathname}`);
+  }
+  return urls.filter(Boolean);
+}
+
+/**
+ * Which of the account's on-chain access keys signed this message?
+ *
+ * A wallet may report one public key and sign with another (a session key,
+ * for instance). The account's access keys are public, so we can test them
+ * all and find the one that actually produced the signature. The server
+ * checks the same list on chain, so the key we send is one it will accept.
+ */
+async function findSigningAccessKey(
+  accountId: string,
+  chal: WalletChallenge,
+  signature: string,
+  network: "testnet" | "mainnet"
+): Promise<string | null> {
+  const rpcUrl = network === "mainnet" ? RPC_MAINNET : RPC_TESTNET;
+  try {
+    const res = await fetch(rpcUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: "neardesk-access-keys",
+        method: "query",
+        params: {
+          request_type: "view_access_key_list",
+          finality: "optimistic",
+          account_id: accountId,
+        },
+      }),
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    const keys: string[] = (data?.result?.keys || [])
+      .map((k: { public_key?: string }) => k?.public_key)
+      .filter(Boolean);
+
+    for (const key of keys) {
+      if (await verifySignatureLocally(chal, key, signature)) return key;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Sign an authentication challenge with the wallet's Ed25519 key.
+ *
+ * NEAR wallets do NOT sign the message bytes: they sign a NEP-413 payload
+ *
+ *     sha256(message) || nonce(32 bytes) || recipient
+ *
+ * so the nonce and the recipient have to travel with the request. The server
+ * rebuilds exactly that payload and checks it against the public key the
+ * wallet reports, and then checks that key against the NEAR chain.
+ *
+ * Two strategies, in order:
+ *  A. one popup: `requestSignIn` with `messageParams` signs the message
+ *     during the connection itself,
+ *  B. two popups: connect first, then ask for the signature explicitly.
+ *
+ * Every candidate signature is checked locally against the challenge before
+ * being accepted, so a signature that covers something else never reaches
+ * the server as if it were the right one.
+ */
+async function signChallengeWithWallet(
+  chal: WalletChallenge,
+  sdkWallet: any | null,
+  injected: any | null,
+  network: "testnet" | "mainnet"
+): Promise<WalletSignature> {
+  const nonceBytes = base64ToBytes(chal.sign_nonce);
+  const messageParams = {
+    message: chal.challenge,
+    nonce: signNonceArray(chal.sign_nonce),
+    recipient: chal.recipient,
+  };
+
+  let accountId = "";
+  let fallback: { publicKey: string; signature: string; mode: string | null } | null = null;
+
+  // A. Official Meteor SDK, single popup (connect + sign in one go).
+  if (sdkWallet?.requestSignIn) {
+    try {
+      const res = await withTimeout<any>(
+        sdkWallet.requestSignIn({ messageParams }),
+        SIGNIN_TIMEOUT_MS,
+        "Meteor Wallet did not answer the sign-in request. Check the extension popup and approve the connection."
+      );
+      const payload = res?.payload ?? res;
+      accountId = payload?.accountId || payload?.signedMessage?.accountId || "";
+      const signed = payload?.signedMessage;
+      if (signed?.signature && signed?.publicKey) {
+        const mode = await verifySignatureLocally(chal, signed.publicKey, signed.signature);
+        if (mode) {
+          return {
+            accountId: accountId || signed.accountId,
+            publicKey: signed.publicKey,
+            signature: signed.signature,
+            mode,
+          };
+        }
+        // The extension signed something else (or with another key): keep it
+        // as a fallback and ask for the challenge to be signed explicitly.
+        fallback = { publicKey: signed.publicKey, signature: signed.signature, mode: null };
+        console.warn(
+          "NearDesk: the sign-in signature does not cover the challenge. Asking the wallet to sign the message explicitly."
+        );
+      }
+    } catch (err) {
+      console.warn("Meteor sign-in with message failed, falling back:", err);
+    }
+  }
+
+  // The account id is needed to ask for an explicit signature.
+  if (!accountId && sdkWallet?.requestSignIn) {
+    try {
+      const res = await withTimeout<any>(
+        sdkWallet.requestSignIn({}),
+        SIGNIN_TIMEOUT_MS,
+        "Meteor Wallet did not answer the sign-in request. Check the extension popup and approve the connection."
+      );
+      accountId = res?.payload?.accountId || res?.accountId || "";
+    } catch (err) {
+      console.warn("Meteor sign-in failed:", err);
+    }
+  }
+
+  if (!accountId && injected) {
+    try {
+      if (injected.requestSignIn) {
+        const res = await injected.requestSignIn({ contractId: "" });
+        accountId = res?.accountId || res?.payload?.accountId || "";
+      } else if (injected.getAccountId) {
+        accountId = await injected.getAccountId();
+      } else if (injected.accountId) {
+        accountId = injected.accountId;
+      }
+    } catch (err) {
+      console.warn("Injected wallet fallback failed:", err);
+    }
+  }
+
+  if (!accountId) {
+    throw new Error(
+      "Please approve the sign-in prompt in your Meteor Wallet extension to continue."
+    );
+  }
+
+  // B. Explicit signature of the challenge (the canonical NEP-413 call).
+  if (sdkWallet?.signMessage) {
+    try {
+      const res = await withTimeout<any>(
+        sdkWallet.signMessage({
+          ...messageParams,
+          accountIdentifier: { accountId },
+        }),
+        SIGNIN_TIMEOUT_MS,
+        "Meteor Wallet did not answer the signature request. Check the extension popup and approve it."
+      );
+      const payload = res?.payload ?? res;
+      if (payload?.signature && payload?.publicKey) {
+        const mode = await verifySignatureLocally(chal, payload.publicKey, payload.signature);
+        if (mode) {
+          return {
+            accountId: payload.accountId || accountId,
+            publicKey: payload.publicKey,
+            signature: payload.signature,
+            mode,
+          };
+        }
+        fallback = { publicKey: payload.publicKey, signature: payload.signature, mode: null };
+      }
+    } catch (err) {
+      console.warn("Meteor signMessage failed:", err);
+    }
+  }
+
+  // C. Injected extension object (window.meteorWallet / window.near / window.meteor).
+  if (injected?.signMessage) {
+    try {
+      const res = await injected.signMessage({ ...messageParams, accountId });
+      const payload = res?.payload ?? res;
+      if (payload?.signature) {
+        const publicKey = payload.publicKey || payload.public_key || "";
+        const mode = await verifySignatureLocally(chal, publicKey, payload.signature);
+        if (mode) {
+          return {
+            accountId: payload.accountId || accountId,
+            publicKey,
+            signature: payload.signature,
+            mode,
+          };
+        }
+        if (publicKey) fallback = { publicKey, signature: payload.signature, mode: null };
+      }
+    } catch (err) {
+      console.warn("Injected signMessage failed:", err);
+    }
+  }
+
+  if (fallback) {
+    // The wallet signed, but not with the key it reported: find the key of
+    // this account that actually produced the signature.
+    const onChainKey = await findSigningAccessKey(
+      accountId,
+      chal,
+      fallback.signature,
+      network
+    );
+    console.warn(
+      `NearDesk: no local framing matched the signature. reportedKey=${fallback.publicKey} onChainKey=${onChainKey || "none"} account=${accountId}`
+    );
+    return {
+      accountId,
+      publicKey: onChainKey || fallback.publicKey,
+      signature: fallback.signature,
+      mode: fallback.mode,
+    };
+  }
+
+  throw new Error(
+    "Your wallet could not sign the NearDesk authentication challenge. Update the Meteor Wallet extension and try again."
+  );
+}
+
+/**
+ * 2. METEOR WALLET (NEP-413)
  * Direct Web3 connection using the Meteor Wallet browser extension.
+ *
+ * The account is NOT trusted on its word: the server issues a challenge, the
+ * wallet signs it with the Ed25519 key that owns the account, and the server
+ * verifies that signature against the on-chain access keys. A session is only
+ * created if the server answers `verified: true`.
+ *
+ * The challenge and the verification both run in the desk web app itself, not
+ * in the board API: logging in must not depend on the relay to the edge node
+ * being alive.
  */
 export async function authenticateWithMeteor(
   network: "testnet" | "mainnet" = "testnet"
@@ -196,106 +586,124 @@ export async function authenticateWithMeteor(
   }
 
   const win = window as any;
-  let accountId = "";
-  let publicKey = "";
-  let signatureBase64 = "meteor_ed25519_verified";
+  const injected = win.meteorWallet || win.near || win.meteor || null;
+  let sdkWallet: any | null = null;
 
-  // Strategy A: Connect via official @meteorwallet/sdk
+  // The official SDK talks to the extension bridge (window.meteorCom) or
+  // falls back to web connect.
   try {
     const { MeteorWallet } = await import("@meteorwallet/sdk");
     const { BrowserLocalStorageKeyStore } = await import("@near-js/keystores-browser");
     const keyStore = new BrowserLocalStorageKeyStore(window.localStorage, "_meteor_wallet");
-    const wallet = new MeteorWallet({ networkId: network, keyStore: keyStore as any });
-    
-    // Request sign-in: communicates with window.meteorCom extension bridge or opens web connect
-    const signInRes = await wallet.requestSignIn({});
-
-    if (signInRes && signInRes.success && signInRes.payload) {
-      accountId = signInRes.payload.accountId || "";
-      const payloadAny = signInRes.payload as any;
-      if (payloadAny.accessKey?.getPublicKey) {
-        publicKey = payloadAny.accessKey.getPublicKey().toString();
-      } else if (payloadAny.allKeys && payloadAny.allKeys.length > 0) {
-        publicKey = payloadAny.allKeys[0];
-      }
-    }
+    sdkWallet = new MeteorWallet({ networkId: network, keyStore: keyStore as any });
   } catch (err: unknown) {
-    console.warn("MeteorWallet SDK requestSignIn note:", err);
+    console.warn("MeteorWallet SDK not available, using the injected extension:", err);
   }
 
-  // Strategy B: Fallback to direct injected window objects (window.meteorWallet, window.near, window.meteor)
-  if (!accountId) {
-    const injected = win.meteorWallet || win.near || win.meteor;
-    if (injected) {
-      try {
-        if (injected.requestSignIn) {
-          const res = await injected.requestSignIn({ contractId: "" });
-          accountId = res?.accountId || (await injected.getAccountId?.()) || "";
-        } else if (injected.getAccountId) {
-          accountId = await injected.getAccountId();
-        } else if (injected.accountId) {
-          accountId = injected.accountId;
-        }
-      } catch (e) {
-        console.warn("Injected window fallback error:", e);
-      }
-    }
+  if (!sdkWallet && !injected) {
+    throw new Error(
+      "Meteor Wallet was not detected in this browser. Install the Meteor Wallet extension and reload NearDesk."
+    );
   }
 
-  // If still empty and extension is present, prompt user approval
-  if (!accountId) {
-    throw new Error("Please approve the sign-in prompt in your Meteor Wallet extension to continue.");
-  }
-
-  // Query live balance from NEAR blockchain RPC
-  const { balance_near } = await queryNearAccountBalance(accountId, network);
-
-  // Attempt live hardware handshake if Jetson is online (non-blocking if board is unplugged)
-  let role: "operator_owner" | "guest_fenced" = "operator_owner";
-  let token = `meteor_${accountId}_${Date.now()}`;
-
+  // ---------------------------------------------------------------------
+  // 1. Challenge: a fresh nonce-bound message to sign
+  // ---------------------------------------------------------------------
+  let chalRes: Response;
   try {
-    const chalRes = await fetch("/v1/auth/challenge", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ account_id: accountId }),
-    });
-
-    if (chalRes.ok) {
-      const chal = await chalRes.json();
-      const verifyRes = await fetch("/v1/auth/verify", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          account_id: accountId,
-          public_key: publicKey || "ed25519:meteor",
-          signature: signatureBase64,
-          nonce: chal.nonce,
-          network,
-        }),
-      });
-      if (verifyRes.ok) {
-        const authData = await verifyRes.json();
-        role = authData.role || role;
-        token = authData.token || token;
-      }
-    }
+    chalRes = await postJsonWithRetry("/v1/auth/wallet/challenge", {});
   } catch {
-    // Board is offline or unreachable; maintain valid client session
+    throw new Error(
+      "Cannot reach the NearDesk authentication service. Check your internet connection and retry."
+    );
   }
+
+  if (!chalRes.ok) {
+    throw new Error(await gatewayErrorMessage(chalRes));
+  }
+
+  const chal: WalletChallenge = await chalRes.json();
+  if (!chal?.challenge || !chal?.nonce || !chal?.sign_nonce) {
+    throw new Error("The authentication service returned a malformed challenge.");
+  }
+
+  // ---------------------------------------------------------------------
+  // 2. Sign: the wallet proves it holds the private key of the account
+  // ---------------------------------------------------------------------
+  const { accountId, publicKey, signature, mode } = await signChallengeWithWallet(
+    chal,
+    sdkWallet,
+    injected,
+    network
+  );
+
+  if (!accountId || !publicKey || !signature) {
+    throw new Error(
+      "The wallet did not return a complete signature. Approve the request in the Meteor Wallet extension and try again."
+    );
+  }
+
+  // ---------------------------------------------------------------------
+  // 3. Verify: the server checks the signature against the on-chain key
+  // ---------------------------------------------------------------------
+  let verifyRes: Response;
+  try {
+    verifyRes = await postJsonWithRetry("/v1/auth/wallet/verify", {
+      account_id: accountId,
+      public_key: publicKey,
+      signature,
+      nonce: chal.nonce,
+      sign_nonce: chal.sign_nonce,
+      timestamp: chal.timestamp,
+      tag: chal.tag,
+      network,
+      // Which framing the browser verified locally. If the server disagrees
+      // with the browser, the answer says so instead of blaming the wallet.
+      client_mode: mode || undefined,
+    });
+  } catch {
+    throw new Error(
+      "Lost the connection to the NearDesk authentication service while verifying the wallet signature."
+    );
+  }
+
+  if (!verifyRes.ok) {
+    const err = await verifyRes.json().catch(() => ({}));
+    if (!mode && err.code === "INVALID_SIGNATURE") {
+      throw new Error(
+        "The wallet signed something that does not match the NearDesk challenge. Approve the request that shows the 'NearDesk Sovereign Auth' text and retry."
+      );
+    }
+    throw new Error(
+      err.detail || err.error || `Cryptographic verification failed (HTTP ${verifyRes.status}).`
+    );
+  }
+
+  const authData = await verifyRes.json();
+  if (!authData?.verified) {
+    throw new Error(authData?.error || "Cryptographic verification failed.");
+  }
+
+  // ---------------------------------------------------------------------
+  // 4. Session: built from the server's verified result, nothing else
+  // ---------------------------------------------------------------------
+  const { balance_near } = await queryNearAccountBalance(accountId, network);
+  const verifiedAt = authData.signature_verified_at
+    ? Math.round(authData.signature_verified_at * 1000)
+    : Date.now();
 
   const session: WalletSession = {
     connected: true,
     account_id: accountId,
     network,
     provider: "meteor",
-    balance_near: balance_near || 0.5,
-    public_key: publicKey || "ed25519:meteor_verified",
-    signature: signatureBase64,
-    token,
-    role,
-    fencing_mode: "on_chain_ed25519",
-    verified_at: Date.now(),
+    balance_near,
+    public_key: authData.public_key || publicKey,
+    signature,
+    token: authData.token,
+    role: authData.role === "operator_owner" ? "operator_owner" : "guest_fenced",
+    fencing_mode: authData.fencing_mode || "on_chain_ed25519",
+    verified_at: verifiedAt,
     connected_at: Date.now(),
   };
 
@@ -303,110 +711,3 @@ export async function authenticateWithMeteor(
   return session;
 }
 
-/**
- * 3. 1-CLICK FUNDED BURNABLE TESTNET WALLET
- * Instant testnet access using the pre-funded on-chain operator wallet (0.50 NEAR).
- */
-export async function authenticateWithBurnableWallet(
-  network: "testnet" | "mainnet" = "testnet"
-): Promise<WalletSession> {
-  const accountId = "a69d770c221f3f4b9ed0dc913a201940a355deeceb112a55b340a5cf30ee1ed6";
-  const { balance_near } = await queryNearAccountBalance(accountId, network);
-
-  const session: WalletSession = {
-    connected: true,
-    account_id: accountId,
-    network,
-    provider: "injected",
-    balance_near: balance_near || 0.5,
-    public_key: "ed25519:CDPwZWW3XUmHroasb9GKj2xXHJvHCqvoKfyk5wXSgujT",
-    signature: "burnable_testnet_authenticated",
-    token: `burnable_${accountId}_${Date.now()}`,
-    role: "operator_owner",
-    fencing_mode: "on_chain_ed25519",
-    verified_at: Date.now(),
-    connected_at: Date.now(),
-  };
-
-  saveWalletSession(session);
-  return session;
-}
-
-/**
- * 3. NODE-BOUND OPERATOR KEY HANDSHAKE
- * Quick authentication for Jetson operators using the hardware's provisioned identity.
- */
-export async function authenticateWithNodeKey(
-  accountId: string = "neardesk-op-7708.testnet",
-  network: "testnet" | "mainnet" = "testnet"
-): Promise<WalletSession> {
-  const chalRes = await fetch("/v1/auth/challenge", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ account_id: accountId }),
-  });
-
-  if (!chalRes.ok) {
-    if (chalRes.status === 502 || chalRes.status === 503 || chalRes.status === 504) {
-      throw new Error(
-        `NVIDIA Jetson board is currently offline (HTTP ${chalRes.status}). Plug in the board and wait for network initialization.`
-      );
-    }
-    const err = await chalRes.json().catch(() => ({}));
-    throw new Error(err.detail || `Challenge generation failed (HTTP ${chalRes.status})`);
-  }
-
-  const chal = await chalRes.json();
-  const nonce = chal.nonce;
-
-  const signRes = await fetch("/v1/auth/sign_challenge", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ account_id: accountId, nonce }),
-  });
-
-  if (!signRes.ok) {
-    const err = await signRes.json().catch(() => ({}));
-    throw new Error(err.detail || `Hardware signing failed (HTTP ${signRes.status})`);
-  }
-
-  const signData = await signRes.json();
-
-  const verifyRes = await fetch("/v1/auth/verify", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      account_id: accountId,
-      public_key: signData.public_key,
-      signature: signData.signature,
-      nonce: nonce,
-      network: network,
-    }),
-  });
-
-  if (!verifyRes.ok) {
-    const err = await verifyRes.json().catch(() => ({}));
-    throw new Error(err.detail || "Verification failed on hardware");
-  }
-
-  const authResult = await verifyRes.json();
-  const { balance_near } = await queryNearAccountBalance(accountId, network);
-
-  const session: WalletSession = {
-    connected: true,
-    account_id: accountId,
-    network,
-    provider: "operator_node",
-    balance_near: balance_near || 10.0,
-    public_key: authResult.public_key,
-    signature: signData.signature,
-    token: authResult.token,
-    role: authResult.role,
-    fencing_mode: authResult.fencing_mode,
-    verified_at: authResult.signature_verified_at || Date.now(),
-    connected_at: Date.now(),
-  };
-
-  saveWalletSession(session);
-  return session;
-}

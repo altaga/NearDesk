@@ -6,27 +6,11 @@ import { fetchBoardHealth, fetchBoardInfo, fetchBoardProcesses } from "../../lib
 import { BoardHealthDetail, BoardInfoDetail, ProcessItem } from "../../lib/types";
 
 export const BoardDashboard: React.FC = () => {
-  const [health, setHealth] = useState<BoardHealthDetail | null>({
-    ok: true,
-    cpu: { percent: 18.5, cores: 8, per_core: [24, 12, 19, 8, 32, 15, 11, 22] },
-    ram: { total_mb: 16384, used_mb: 6144, percent: 37.5, swap_used_mb: 512, swap_total_mb: 8192 },
-    disk: { total_gb: 128, used_gb: 34.2, percent: 26.7 },
-    thermals: { cpu_temp_c: 44.0, gpu_temp_c: 46.5, thermal_status: "NORMAL" },
-    power: { watts: 12.8, mode: "15W_DEFAULT" },
-    gpu: { device: "NVIDIA Tegra Orin GPU", load_percent: 28.4, temperature_c: 46.5, power_watts: 12.8 },
-  });
-  const [info, setInfo] = useState<BoardInfoDetail | null>({
-    ok: true,
-    hostname: "jetson-orin-station-01",
-    platform: "Linux 5.10.104-tegra aarch64",
-    architecture: "aarch64",
-    python: "3.11.8",
-    is_jetson: true,
-    hardware_model: "NVIDIA Jetson Orin Nano / NX",
-    jetpack_version: "JetPack 5.1.2 (L4T R35.4.1)",
-    power_mode: "15W_DEFAULT",
-    uptime_seconds: 48200,
-  });
+  // Nothing is known until the board answers. The panel used to start with a
+  // full set of invented values (18.5% CPU, 44C, an Orin hostname), so a board
+  // that was never reachable looked alive. Now the empty state says so.
+  const [health, setHealth] = useState<BoardHealthDetail | null>(null);
+  const [info, setInfo] = useState<BoardInfoDetail | null>(null);
   const [processes, setProcesses] = useState<ProcessItem[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
 
@@ -49,6 +33,9 @@ export const BoardDashboard: React.FC = () => {
     return () => clearInterval(interval);
   }, []);
 
+  /** Did the board answer at least once? Until then there is nothing to show. */
+  const boardAnswered = Boolean(health || info);
+
   return (
     <div className="flex-1 bg-[#101216] border border-[#1E222A] rounded p-4 flex flex-col gap-3.5 h-full min-h-0 font-mono overflow-y-auto">
       {/* Hardware Header */}
@@ -58,14 +45,14 @@ export const BoardDashboard: React.FC = () => {
           <div>
             <div className="flex items-center gap-2">
               <h2 className="text-xs font-semibold text-[#EDEDEF] uppercase tracking-wider">
-                {info?.hardware_model || "NVIDIA Jetson Platform"}
+                {info?.hardware_model || "Board (no report yet)"}
               </h2>
               <span className="text-[10px] text-[#00EC97] bg-[#0E1512] border border-[#00EC97]/30 px-1.5 py-0.2 rounded font-medium">
-                {info?.architecture || "aarch64"}
+                {info?.architecture || "—"}
               </span>
             </div>
             <p className="text-[10px] text-[#7E8492]">
-              Host: <span className="text-[#EDEDEF]">{info?.hostname}</span> · {info?.jetpack_version} · Python {info?.python}
+              Host: <span className="text-[#EDEDEF]">{info?.hostname || "not reported"}</span> · {info?.jetpack_version || "—"} · Python {info?.python || "—"}
             </p>
           </div>
         </div>
@@ -86,6 +73,25 @@ export const BoardDashboard: React.FC = () => {
         </div>
       </div>
 
+      {!boardAnswered && (
+        <div className="flex-1 flex flex-col items-center justify-center gap-2.5 text-center py-12">
+          <Server className="w-6 h-6 text-[#555C6E]" />
+          <span className="text-xs text-[#EDEDEF]">The board did not answer.</span>
+          <span className="text-[10px] text-[#7E8492] max-w-sm leading-relaxed">
+            Nothing is reported here because nothing replied: the board may be asleep or the desk
+            gateway may be unreachable. No hardware values are invented.
+          </span>
+          <button
+            onClick={refreshBoard}
+            className="mt-1 px-3 py-1.5 text-[10px] font-mono text-[#00EC97] border border-[#00EC97]/40 bg-[#0E1512] rounded hover:bg-[#12211c] transition-colors"
+          >
+            {loading ? "Asking again..." : "Ask again"}
+          </button>
+        </div>
+      )}
+
+      {boardAnswered && (
+        <>
       {/* Key Metric Gauges Row */}
       <div className="grid grid-cols-4 gap-2.5 text-xs">
         {/* CPU Overall */}
@@ -95,8 +101,8 @@ export const BoardDashboard: React.FC = () => {
             <Cpu className="w-3 h-3 text-[#00EC97]" />
           </div>
           <div className="flex items-baseline gap-1">
-            <span className="text-xl font-semibold text-[#EDEDEF]">{health?.cpu.percent.toFixed(1) ?? "0.0"}%</span>
-            <span className="text-[10px] text-[#555C6E]">{health?.cpu.cores || 8} cores</span>
+            <span className="text-xl font-semibold text-[#EDEDEF]">{health ? health.cpu.percent.toFixed(1) : "—"}%</span>
+            <span className="text-[10px] text-[#555C6E]">{health?.cpu.cores ?? "—"} cores</span>
           </div>
           <div className="w-full bg-[#14171E] h-1.5 rounded-full overflow-hidden mt-0.5">
             <div
@@ -113,9 +119,9 @@ export const BoardDashboard: React.FC = () => {
             <Layers className="w-3 h-3 text-[#00EC97]" />
           </div>
           <div className="flex items-baseline gap-1">
-            <span className="text-xl font-semibold text-[#EDEDEF]">{health?.ram.percent.toFixed(1) ?? "0.0"}%</span>
+            <span className="text-xl font-semibold text-[#EDEDEF]">{health ? health.ram.percent.toFixed(1) : "—"}%</span>
             <span className="text-[10px] text-[#555C6E]">
-              {health ? `${(health.ram.used_mb / 1024).toFixed(1)} / ${(health.ram.total_mb / 1024).toFixed(1)} GB` : "..."}
+              {health ? `${(health.ram.used_mb / 1024).toFixed(1)} / ${(health.ram.total_mb / 1024).toFixed(1)} GB` : "—"}
             </span>
           </div>
           <div className="w-full bg-[#14171E] h-1.5 rounded-full overflow-hidden mt-0.5">
@@ -133,8 +139,8 @@ export const BoardDashboard: React.FC = () => {
             <Zap className="w-3 h-3 text-[#00EC97]" />
           </div>
           <div className="flex items-baseline gap-1">
-            <span className="text-xl font-semibold text-[#EDEDEF]">{health?.gpu.load_percent.toFixed(1) ?? "0.0"}%</span>
-            <span className="text-[10px] text-[#555C6E] truncate">{health?.gpu.device || "Tegra GPU"}</span>
+            <span className="text-xl font-semibold text-[#EDEDEF]">{health ? health.gpu.load_percent.toFixed(1) : "—"}%</span>
+            <span className="text-[10px] text-[#555C6E] truncate">{health?.gpu.device || "—"}</span>
           </div>
           <div className="w-full bg-[#14171E] h-1.5 rounded-full overflow-hidden mt-0.5">
             <div
@@ -152,14 +158,14 @@ export const BoardDashboard: React.FC = () => {
           </div>
           <div className="flex items-baseline justify-between">
             <div className="flex items-baseline gap-1">
-              <span className="text-xl font-semibold text-[#EDEDEF]">{health?.thermals.cpu_temp_c.toFixed(0) ?? "0"}°C</span>
-              <span className="text-[10px] text-[#00EC97]">NORMAL</span>
+              <span className="text-xl font-semibold text-[#EDEDEF]">{health ? health.thermals.cpu_temp_c.toFixed(0) : "—"}°C</span>
+              <span className="text-[10px] text-[#00EC97]">{health?.thermals.thermal_status || "—"}</span>
             </div>
-            <span className="text-[10px] text-[#7E8492]">{health?.power.watts.toFixed(1)} W</span>
+            <span className="text-[10px] text-[#7E8492]">{health ? health.power.watts.toFixed(1) : "—"} W</span>
           </div>
           <div className="flex items-center justify-between text-[9px] text-[#555C6E] mt-0.5">
             <span>NV Power Mode:</span>
-            <span className="text-[#EDEDEF]">{health?.power.mode || "15W_DEFAULT"}</span>
+            <span className="text-[#EDEDEF]">{health?.power.mode || "—"}</span>
           </div>
         </div>
       </div>
@@ -168,7 +174,7 @@ export const BoardDashboard: React.FC = () => {
       <div className="bg-[#090A0D] border border-[#1A1D24] rounded p-3 flex flex-col gap-2">
         <div className="flex items-center justify-between text-[10px] text-[#7E8492]">
           <span className="uppercase tracking-wider">Multi-Core Symmetric Multiprocessing (SMP)</span>
-          <span>{health?.cpu.cores || 8} Active Hardware Threads</span>
+          <span>{health?.cpu.cores ?? "—"} Active Hardware Threads</span>
         </div>
         <div className="grid grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-2">
           {health?.cpu.per_core.map((load, idx) => (
@@ -224,6 +230,8 @@ export const BoardDashboard: React.FC = () => {
           </table>
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 };

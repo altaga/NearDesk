@@ -1,10 +1,13 @@
 # =============================================================================
-# NearDesk NVIDIA Jetson Nano Sovereign Board Container (Emulator / Test Board)
+# NearDesk NVIDIA Jetson Nano Sovereign Board
 # =============================================================================
-# Emulates an NVIDIA Jetson Nano edge station (4GB LPDDR4, Maxwell Tegra GPU)
+# An NVIDIA Jetson Nano edge station (4GB L4DR4, Maxwell Tegra GPU).
 # Runs the full NearDesk Core API and Board Agent daemon (CPU-only, no CUDA/GPU required).
 # Provides real Linux terminal execution, filesystem workspace, NEAR MPC Chain
 # Signatures, 1Click Intents, and hardware telemetry.
+#
+# The board identifies itself with a serial (JetsonNano + 8 hex digits) that
+# the entrypoint assigns on the first boot and keeps on the board's own disk.
 # =============================================================================
 
 FROM python:3.11-slim-bookworm
@@ -15,10 +18,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
     MALLOC_ARENA_MAX=2 \
     BOARD_TYPE=jetson_nano \
-    NEARDESK_BOARD_ID=jetson-nano-board-01 \
-    NEARDESK_BOARD_EMU=true \
     NEAR_NETWORK=testnet \
     LLM_MODE=near_cloud \
+    OLLAMA_URL= \
+    OLLAMA_MODEL= \
     HOME=/home/jetson \
     DESK_ROOT=/home/jetson/workspace \
     DATA_DIR=/home/jetson/data \

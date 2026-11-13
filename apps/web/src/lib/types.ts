@@ -35,6 +35,28 @@ export interface BudgetStatus {
   warning_reached: boolean;
 }
 
+export interface AccountBudget {
+  account_id: string;
+  allocated_usd: number;
+  spent_usd: number;
+  remaining_usd: number;
+  percent_used: number;
+  prompt_tokens: number;
+  completion_tokens: number;
+  total_tokens: number;
+  calls: number;
+  updated_at: number;
+  history?: Array<{ ts: number; by: string; action: string; from: number; to: number }>;
+}
+
+export interface AccountBudgetSummary {
+  ceiling_usd: number;
+  allocated_usd: number;
+  unallocated_usd: number;
+  spent_usd: number;
+  accounts: AccountBudget[];
+}
+
 export interface NearAccountStatus {
   exists: boolean;
   account_id: string;
@@ -61,7 +83,41 @@ export interface DiscoveredNode {
   type: string;
   reachable: boolean;
   detected_hardware?: string;
+  /** The serial the board reports for itself, when it answered. */
+  board_id?: string;
   status: string;
+}
+
+/**
+ * A board assigned to the operator in the hardware registry.
+ * `on_chain_registration` tells whether its on-chain identity is anchored yet.
+ */
+export interface FleetBoard {
+  board_id: string;
+  hardware_type: string;
+  endpoint: string;
+  connection_type: string;
+  paired_at: number;
+  owner: string;
+  on_chain_registration?: string;
+  connected?: boolean;
+  declaration_verified?: boolean;
+  declaration_pubkey?: string;
+}
+
+export interface FleetRegistry {
+  operator: string;
+  role?: string;
+  boards: FleetBoard[];
+  count: number;
+  connected_boards?: Array<{ board_id: string; connected?: boolean; hardware?: string }>;
+  /**
+   * The chain could not be read, so the list is unknown (not empty).
+   * The UI has to say "the registry is unreachable", never "you have no boards".
+   */
+  chain_error?: boolean;
+  detail?: string;
+  source?: string;
 }
 
 export interface DerivedAddress {
@@ -76,14 +132,40 @@ export interface DerivedAddress {
 
 export interface IntentQuote {
   ok: boolean;
+  source?: string;
   asset_in: string;
   asset_out: string;
+  asset_in_id?: string;
+  asset_out_id?: string;
+  chain_in?: string;
+  chain_out?: string;
   amount_in: string;
   amount_out: string;
+  amount_out_usd?: string;
   min_amount_out: string;
   expiration: number;
+  deadline?: string;
+  time_estimate?: number;
   quote_id?: string;
-  solvers?: string[];
+  recipient?: string;
+  refund_to?: string;
+}
+
+export interface IntentPreparation {
+  requires_approval: boolean;
+  approval_id: string;
+  status: string;
+  intent: {
+    asset_in: string;
+    asset_out: string;
+    amount_in: string;
+    expected_out: string;
+    min_amount_out: string;
+    recipient: string;
+    quote_id?: string;
+    execution?: string;
+    description: string;
+  };
 }
 
 export interface ApprovalRequest {

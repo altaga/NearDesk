@@ -3,12 +3,11 @@ import logging
 from typing import List, Dict, Any, Optional
 from app.config import settings
 from app.router.hybrid import hybrid_router
-from app.near_ai.client import near_ai_client
-from app.near_ai.budget import budget_manager
+from app.near_ai.cloud import cloud_gateway, REFUSAL_CODES
 from app.chat.desk_tools import TOOL_DEFINITIONS, dispatch_tool
 from app.board.telemetry import telemetry_collector
 from app.near_chain.mpc import chain_signatures
-from app.near_intents.swap import near_intents
+from app.near_intents.swap import near_intents, IntentsError
 from app.brains.service import detect_called_experts
 from app.memory.manager import memory_manager
 
@@ -26,14 +25,16 @@ Your capabilities include:
 Operational Guidelines:
 - Be concise, precise, and professional (Swiss engineering style).
 - Always advise when an action will trigger an Approval Gate.
-- Keep the user's budget in mind (Strict $10 limit).
+- Keep the user's budget in mind: the desk has a strict $10 ceiling and each account spends the AI credit its owner allocated.
 """
 
 class ChatEngine:
     async def process_message(
         self,
         messages: List[Dict[str, str]],
-        history: Optional[List[Dict[str, Any]]] = None
+        history: Optional[List[Dict[str, Any]]] = None,
+        model_tier: Optional[str] = None,
+        session_token: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Process incoming chat message using hybrid routing (Local vs NEAR AI Cloud)."""
         latest_user_msg = messages[-1]["content"] if messages else ""
@@ -48,7 +49,7 @@ class ChatEngine:
         # TIER 1: Local Fast / Budget Saver
         # ---------------------------------------------------------
         if tier == "local_fast" and not called_brains:
-            local_resp = await self._handle_local_fast(latest_user_msg)
+            local_resp = await self._handle_local_fast(latest_user_msg, session_token)
             if local_resp:
                 return {
                     "ok": True,
@@ -56,7 +57,6 @@ class ChatEngine:
                     "route_reason": reason,
                     "content": local_resp["content"],
                     "tool_executions": local_resp.get("tools", []),
-                    "budget": budget_manager.get_status()
                 }
 
         # ---------------------------------------------------------
@@ -89,11 +89,27 @@ class ChatEngine:
             full_messages.extend(history[-6:])  # Keep context compact to save tokens
         full_messages.extend(messages)
 
-        res = await near_ai_client.chat_completion(
-            messages=full_messages,
-            tools=TOOL_DEFINITIONS,
-            temperature=0.2
-        )
+        # The operator picks a tier (light / smart / heavy); the cloud gateway picks the
+        # model, holds the NEAR AI key and charges the account. This board only forwards
+        # the operator's signed session.
+        chosen_tier = model_tier if model_tier in ("light", "smart", "heavy") else "light"
+        fallback_from = None
+
+        async def _call(t: str):
+            return await cloud_gateway.chat(
+                session_token, t, full_messages, tools=TOOL_DEFINITIONS, temperature=0.2
+            )
+
+        res = await _call(chosen_tier)
+        if not res["ok"] and chosen_tier != "light" and res.get("error", {}).get("code") in ("near_ai_error", "near_ai_unreachable"):
+            # The selected model is unavailable: fall back to Light and say so.
+            fallback_from = chosen_tier
+            chosen_tier = "light"
+            res = await _call(chosen_tier)
+
+        if not res["ok"] and res.get("error", {}).get("code") in REFUSAL_CODES:
+            # The cloud refused (no credit, ceiling, rate limit, bad session): say exactly that.
+            return {"ok": False, "error": res["error"]}
 
         if not res["ok"]:
             # Cloud failed or budget halted -> gracefully fall back to local answer
@@ -113,7 +129,6 @@ class ChatEngine:
                 "route_reason": f"cloud_unavailable_{err_msg[:30]}",
                 "content": f"[NearDesk Edge Operator]\n{fallback_text}\n\n*(Note: Cloud reasoning was skipped: {err_msg})*",
                 "tool_executions": [],
-                "budget": budget_manager.get_status()
             }
 
         # Parse model response & function calls
@@ -142,15 +157,17 @@ class ChatEngine:
 
         return {
             "ok": True,
-            "tier": "near_cloud",
-            "model": cloud_result.get("model", settings.NEARAI_MODEL),
+            "account_budget": res.get("account_budget"),
+            "tier": chosen_tier,
+            "route": "near_cloud",
+            "model": res.get("model") or cloud_result.get("model"),
+            "fallback_from": fallback_from,
             "content": content if content else self._format_tool_results_summary(tool_executions),
             "tool_executions": tool_executions,
             "metering": res.get("metering", {}),
-            "budget": budget_manager.get_status()
         }
 
-    async def _handle_local_fast(self, prompt: str) -> Optional[Dict[str, Any]]:
+    async def _handle_local_fast(self, prompt: str, session_token: Optional[str] = None) -> Optional[Dict[str, Any]]:
         """Handles telemetry, budget, derivation and quotes locally without spending tokens."""
         lower = prompt.lower()
 
@@ -169,7 +186,9 @@ class ChatEngine:
 
         # Budget
         if any(w in lower for w in ["budget", "spent", "balance", "cost", "token"]):
-            b = budget_manager.get_status()
+            b = await cloud_gateway.budget(session_token)
+            if not b:
+                return None  # the cloud ledger could not be read: no invented numbers
             content = (
                 f"### NearDesk AI Cloud Budget Status\n\n"
                 f"- **Ceiling Limit:** `${b['max_budget_usd']:.2f} USD`\n"
@@ -204,15 +223,29 @@ class ChatEngine:
 
         # Intents quote
         if any(w in lower for w in ["quote", "swap rate", "swap 1", "swap sol", "swap near"]):
-            q = await near_intents.get_quote("SOL", "NEAR", "1")
+            try:
+                q = await near_intents.get_quote("SOL", "NEAR", "1")
+            except IntentsError as exc:
+                content = (
+                    "### NEAR Intents (1Click Cross-Chain Swap Quote)\n\n"
+                    f"- **Status:** the solver network did not answer\n"
+                    f"- **Reason:** {exc}\n\n"
+                    "No price is shown because none could be read from the "
+                    "1Click solver network."
+                )
+                return {
+                    "content": content,
+                    "tools": [{"tool": "near_intent_quote", "output": {"ok": False, "error": str(exc)}}]
+                }
             content = (
                 f"### NEAR Intents (1Click Cross-Chain Swap Quote)\n\n"
-                f"- **Route:** `{q['asset_in']} -> {q['asset_out']}`\n"
+                f"- **Route:** `{q['asset_in']} ({q['chain_in']}) -> {q['asset_out']} ({q['chain_out']})`\n"
                 f"- **Input:** `{q['amount_in']} {q['asset_in']}`\n"
                 f"- **Output:** `{q['amount_out']} {q['asset_out']}`\n"
                 f"- **Guaranteed Min:** `{q['min_amount_out']} {q['asset_out']}`\n"
-                f"- **Solvers Active:** `{', '.join(q['solvers'])}`\n"
-                f"- **Expiration:** `{q['expiration']}s`"
+                f"- **USD Value:** `{q.get('amount_out_usd')}`\n"
+                f"- **Settlement Window:** `{q.get('time_estimate')}s`\n"
+                f"- **Quote Id:** `{q.get('quote_id')}`"
             )
             return {"content": content, "tools": [{"tool": "near_intent_quote", "output": q}]}
 

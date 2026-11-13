@@ -3,9 +3,9 @@ import os
 from pathlib import Path
 from typing import Dict, Any, List
 from app.near_ai.client import near_ai_client
-from app.near_ai.budget import budget_manager
+from app.near_ai.cloud import cloud_gateway
 from app.near_chain.mpc import chain_signatures
-from app.near_intents.swap import near_intents
+from app.near_intents.swap import near_intents, IntentsError
 from app.guardrails.approval import approval_manager
 from app.board.telemetry import telemetry_collector
 
@@ -139,10 +139,14 @@ async def dispatch_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
         asset_in = arguments.get("asset_in", "SOL")
         asset_out = arguments.get("asset_out", "NEAR")
         amount_in = arguments.get("amount_in", "1")
-        return await near_intents.get_quote(asset_in, asset_out, amount_in)
+        try:
+            return await near_intents.get_quote(asset_in, asset_out, amount_in)
+        except IntentsError as exc:
+            return {"ok": False, "error": str(exc)}
 
     elif name == "near_budget_status":
-        return budget_manager.get_status()
+        status = await cloud_gateway.budget(None)
+        return status or {"ok": False, "error": "The cloud ledger needs the operator session; ask in chat instead."}
 
     elif name == "near_tee_attestation":
         return await near_ai_client.get_tee_attestation()

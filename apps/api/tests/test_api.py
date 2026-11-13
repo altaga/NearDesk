@@ -4,7 +4,6 @@ from app.near_chain.keys import agent_keys
 from app.near_chain.audit import audit_trail
 from app.near_agent.identity import agent_identity
 from app.near_agent.services import agent_economy
-from app.near_ai.budget import budget_manager
 from app.guardrails.approval import approval_manager
 from app.board.telemetry import telemetry_collector
 
@@ -28,12 +27,13 @@ def test_chain_signatures_derivation():
     assert sol["chain"] == "solana"
     assert len(sol["derived_address"]) > 20
 
-def test_budget_manager():
-    status = budget_manager.get_status()
-    assert status["max_budget_usd"] == 10.0
-    assert status["remaining_budget_usd"] <= 10.0
-    can_spend, reason = budget_manager.can_spend(0.001)
-    assert can_spend is True
+def test_board_holds_no_ai_key_and_no_ledger():
+    """AI tokens are handled by the cloud, never by the device."""
+    import importlib.util
+    from app.config import Settings
+    assert "NEARAI_API_KEY" not in Settings.model_fields
+    assert importlib.util.find_spec("app.near_ai.budget") is None
+    assert importlib.util.find_spec("app.near_ai.account_budget") is None
 
 def test_approval_gate_and_audit_trail():
     # Trigger approval request
@@ -83,11 +83,11 @@ def test_board_pairing_and_discovery():
 
     # Test claiming board
     claimed = pairing_manager.claim_board(
-        board_id="jetson-orin-test-01",
+        board_id="JetsonNano00TEST01",
         ip_address="192.168.55.1",
         near_account="test.near"
     )
-    assert claimed["board_id"] == "jetson-orin-test-01"
+    assert claimed["board_id"] == "JetsonNano00TEST01"
     assert claimed["near_owner"] == "test.near"
 
 def test_w3c_did_and_verifiable_credentials():

@@ -1,65 +1,67 @@
 import { NextRequest, NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
+// An LLM turn through the board can take a while: leave room for it.
+export const maxDuration = 60;
 
-const getTarget = () =>
-  (
-    process.env.DESK_API_URL ||
-    process.env.NEXT_PUBLIC_DESK_API_URL ||
-    "http://127.0.0.1:8000"
-  ).replace(/\/$/, "");
+/**
+ * Every call to a board goes through the NearDesk cloud relay.
+ *
+ * There is no board address here and no local route: the board dials OUT to the
+ * cloud once it is paired, and this proxy asks the cloud to carry the request to
+ * the signed-in operator's board. Local addresses exist only during setup.
+ */
+const cloudBase = (): string => (process.env.DESK_CLOUD_URL || "").trim().replace(/\/$/, "");
 
-async function handle(
-  req: NextRequest,
-  { params }: { params: { path: string[] } }
-) {
-  const target = getTarget();
+// Headers worth forwarding. The operator's signed session (authorization) is
+// checked by the cloud for who may reach the board, and again by the board.
+const FORWARD = ["authorization", "content-type", "accept", "x-desk-device"];
+
+async function handle(req: NextRequest, { params }: { params: { path: string[] } }) {
   const subPath = (params.path || []).join("/");
-  const url = `${target}/v1/${subPath}${req.nextUrl.search}`;
+
+  // Retired endpoint: an older board may still serve it, and it signs sign-in
+  // challenges with the board's own key. Never forward it.
+  if (subPath.replace(/\/+$/, "") === "auth/sign_challenge") {
+    return NextResponse.json({ detail: "Not found." }, { status: 404 });
+  }
+
+  const base = cloudBase();
+  if (!base) {
+    return NextResponse.json(
+      { ok: false, error: { code: "CLOUD_NOT_CONFIGURED", message: "The NearDesk cloud is not configured." }, detail: "The NearDesk cloud is not configured." },
+      { status: 503 }
+    );
+  }
 
   const headers = new Headers();
-  req.headers.forEach((value, key) => {
-    const k = key.toLowerCase();
-    if (k !== "host" && k !== "connection" && k !== "content-length") {
-      headers.set(key, value);
-    }
-  });
+  for (const name of FORWARD) {
+    const value = req.headers.get(name);
+    if (value) headers.set(name, value);
+  }
 
+  const hasBody = req.method !== "GET" && req.method !== "HEAD";
   try {
-    const body =
-      req.method !== "GET" && req.method !== "HEAD"
-        ? await req.arrayBuffer()
-        : undefined;
-
-    const res = await fetch(url, {
+    const res = await fetch(`${base}/v1/relay/${subPath}${req.nextUrl.search}`, {
       method: req.method,
       headers,
-      body,
+      body: hasBody ? await req.arrayBuffer() : undefined,
       cache: "no-store",
     });
 
     const resHeaders = new Headers();
     res.headers.forEach((v, k) => {
       const lk = k.toLowerCase();
-      if (lk !== "content-encoding" && lk !== "transfer-encoding") {
-        resHeaders.set(k, v);
-      }
+      if (lk !== "content-encoding" && lk !== "transfer-encoding" && lk !== "content-length") resHeaders.set(k, v);
     });
-
-    const data = await res.arrayBuffer();
-    return new NextResponse(data, {
-      status: res.status,
-      headers: resHeaders,
-    });
-  } catch (err: unknown) {
+    // Stream the answer through: a chat reply should not wait for the last byte.
+    return new NextResponse(res.body, { status: res.status, headers: resHeaders });
+  } catch {
     return NextResponse.json(
       {
         ok: false,
-        error: {
-          code: "BOARD_OFFLINE",
-          message:
-            err instanceof Error ? err.message : "Board gateway unreachable",
-        },
+        error: { code: "CLOUD_UNREACHABLE", message: "The NearDesk cloud did not answer." },
+        detail: "The NearDesk cloud did not answer.",
       },
       { status: 502 }
     );

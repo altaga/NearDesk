@@ -2,20 +2,26 @@ import os
 from pathlib import Path
 from typing import Dict, Any, List
 
+from app.config import settings
+
 MEMORY_FILE = Path(os.environ.get("DESK_ROOT", Path.cwd())) / ".desk" / "SOVEREIGN_MEMORY.md"
 
-DEFAULT_MEMORY = """# NearDesk Sovereign Agent Memory
+DEFAULT_MEMORY = f"""# NearDesk Sovereign Agent Memory
 
 ## System Invariants
+- This board is an NVIDIA Jetson Nano (4GB). It holds the keys, the approvals
+  and the hardware; the reasoning happens in the NEAR AI cloud, with hardware
+  attestation. It runs no local model server.
 - Jetson edge node execution runs with deterministic approval gates for destructive commands.
 - Foreign blockchain transactions must be signed via NEAR Chain Signatures MPC (`v1.signer`).
-- All cloud inference spend strictly capped at $10.00 USD.
+- All cloud inference spend strictly capped at ${settings.NEAR_MAX_BUDGET_USD:.2f} USD.
 - Operator actions must be hashed and committed to the on-chain audit trail.
 
 ## Known Hardware Topology
-- Node: NVIDIA Jetson Orin Series / Edge Emulated Node
+- Node: NVIDIA Jetson Nano Developer Kit (4GB)
+- Inference: NEAR AI Cloud (tiered models via the NearDesk cloud gateway) — cloud only
 - Gadget Link: 192.168.55.1:8800
-- Protocol: NEAR Mainnet (`rpc.mainnet.near.org`)
+- Protocol: NEAR {settings.NEAR_NETWORK.capitalize()} (`{settings.NEAR_RPC_URL}`)
 """
 
 class MemoryManager:

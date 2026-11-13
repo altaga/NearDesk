@@ -8,35 +8,41 @@ interface TelemetryBarProps {
 }
 
 export const TelemetryBar: React.FC<TelemetryBarProps> = ({ telemetry }) => {
-  const cpu = telemetry?.cpu_percent ?? 0;
-  const memUsed = telemetry?.memory?.used_mb ?? 0;
-  const memPct = telemetry?.memory?.percent ?? 0;
-  const gpuLoad = telemetry?.gpu?.load_percent ?? 0;
-  const temp = telemetry?.gpu?.temperature_c ?? 0;
-  const watts = telemetry?.gpu?.power_watts ?? 0;
+  // No telemetry means the board did not report, not that it is idle: a "0%"
+  // would read as a measurement that was never taken.
+  const known = telemetry !== null;
+  const cpu = known ? `${telemetry!.cpu_percent.toFixed(0)}%` : "—";
+  const ram = known
+    ? `${(telemetry!.memory.used_mb / 1024).toFixed(1)} GB (${telemetry!.memory.percent}%)`
+    : "—";
+  const gpu = known ? `${telemetry!.gpu.load_percent.toFixed(0)}%` : "—";
+  const temp = known ? `${telemetry!.gpu.temperature_c.toFixed(0)}°C` : "—";
+  const watts = known ? `${telemetry!.gpu.power_watts.toFixed(1)}W` : "—";
 
   return (
-    <div className="h-6 w-full bg-[#07080A] border-b border-[#14161C] px-5 flex items-center justify-between text-[10px] font-mono text-[#686F7E] select-none">
+    <div
+      className="h-6 w-full bg-[#07080A] border-b border-[#14161C] px-5 flex items-center justify-between text-[10px] font-mono text-[#686F7E] select-none"
+      title={known ? undefined : "The board did not report telemetry."}
+    >
       <div className="flex items-center gap-3">
         <span>
-          CPU <b className="text-[#EDEDEF] font-normal">{cpu.toFixed(0)}%</b>
+          CPU <b className="text-[#EDEDEF] font-normal">{cpu}</b>
         </span>
         <span className="text-[#20242D]">·</span>
         <span>
-          RAM <b className="text-[#EDEDEF] font-normal">{(memUsed / 1024).toFixed(1)} GB</b>{" "}
-          <span className="text-[#454B57]">({memPct}%)</span>
+          RAM <b className="text-[#EDEDEF] font-normal">{ram}</b>
         </span>
         <span className="text-[#20242D]">·</span>
         <span>
-          GPU <b className="text-[#00EC97] font-normal">{gpuLoad.toFixed(0)}%</b>
+          GPU <b className="text-[#00EC97] font-normal">{gpu}</b>
         </span>
         <span className="text-[#20242D]">·</span>
         <span>
-          TEMP <b className="text-[#EDEDEF] font-normal">{temp.toFixed(0)}°C</b>
+          TEMP <b className="text-[#EDEDEF] font-normal">{temp}</b>
         </span>
         <span className="text-[#20242D]">·</span>
         <span>
-          PWR <b className="text-[#EDEDEF] font-normal">{watts.toFixed(1)}W</b>
+          PWR <b className="text-[#EDEDEF] font-normal">{watts}</b>
         </span>
       </div>
 

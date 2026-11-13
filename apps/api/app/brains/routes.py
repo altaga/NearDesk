@@ -1,12 +1,19 @@
 """HTTP endpoints for managing Operator Experts ('Brains')."""
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Depends
 from typing import List
+
+from app.auth.dependencies import require_session
 
 from .models import Brain, BrainCreateRequest
 from . import service
 
-router = APIRouter(prefix="/v1/brains", tags=["brains"])
+router = APIRouter(
+    prefix="/v1/brains",
+    tags=["brains"],
+    # Operator personas are part of the operator's own desk state.
+    dependencies=[Depends(require_session)],
+)
 
 
 @router.get("", response_model=List[Brain])

@@ -121,7 +121,7 @@ class NearAgentDIDResolver:
         credential_subject = {
             "id": did_uri,
             "agentName": "Nova — NearDesk Sovereign Edge Station",
-            "hardwarePlatform": "NVIDIA Jetson Orin Nano Edge Node",
+            "hardwarePlatform": "NVIDIA Jetson Nano Developer Kit (4GB)",
             "executionEnvironment": "Intel TDX / NVIDIA Confidential Computing TEE",
             "governance": {
                 "approvalGates": "Enforced",

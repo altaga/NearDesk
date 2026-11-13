@@ -25,13 +25,14 @@ class Settings(BaseSettings):
         extra="ignore"
     )
 
-    # NEAR AI Cloud Configuration
-    NEARAI_API_KEY: str = Field(default="", description="NEAR AI Cloud API Key from cloud.near.ai")
+    # NEAR AI Cloud (public reads only: model catalog, TEE attestation).
+    # This board holds NO NEAR AI key and keeps NO credit ledger: inference and
+    # AI credits are handled by the NearDesk cloud gateway (apps/cloud).
     NEARAI_BASE_URL: str = Field(default="https://cloud-api.near.ai/v1")
-    NEARAI_MODEL: str = Field(default="qwen/qwen3.5-397b-a17b")
-    
+    DESK_CLOUD_URL: str = Field(default="", description="NearDesk cloud gateway (the Cloudflare Worker in apps/cloud)")
+
     # HARD BUDGET CEILING (USD) - STRICTLY RESPECTED
-    NEAR_MAX_BUDGET_USD: float = Field(default=10.0, description="Strict total project ceiling for NEAR AI calls")
+    NEAR_MAX_BUDGET_USD: float = Field(default=10.0, description="Desk ceiling shown in identity docs; enforced by the cloud")
     NEAR_BUDGET_WARNING_USD: float = Field(default=8.0, description="Soft alert threshold")
 
     # NEAR Blockchain Configuration
@@ -46,10 +47,26 @@ class Settings(BaseSettings):
     # NEAR Intents API (1Click Cross-Chain Swap & Defuse)
     NEAR_INTENTS_API_URL: str = Field(default="https://1click.chaindefuser.com/v0")
     NEAR_INTENTS_JWT: str = Field(default="")
+    # 1Click only accepts an implicit NEAR account (64 hex characters) as the
+    # swap recipient; named accounts are rejected by the solver API.
+    NEAR_INTENTS_RECIPIENT: str = Field(default="")
+    # Recipients for the other destination chains. 1Click delivers to an address
+    # of the destination chain, so every chain family needs its own address.
+    NEAR_INTENTS_RECIPIENT_EVM: str = Field(default="")
+    NEAR_INTENTS_RECIPIENT_SOL: str = Field(default="")
+    NEAR_INTENTS_RECIPIENT_BTC: str = Field(default="")
+    NEAR_INTENTS_RECIPIENT_TRON: str = Field(default="")
+    NEAR_INTENTS_RECIPIENT_STELLAR: str = Field(default="")
+    NEAR_INTENTS_RECIPIENT_APTOS: str = Field(default="")
+    NEAR_INTENTS_RECIPIENT_SUI: str = Field(default="")
+    NEAR_INTENTS_RECIPIENT_MIDEN: str = Field(default="")
+    NEAR_INTENTS_RECIPIENT_HYPERCORE: str = Field(default="")
 
-    # Local Edge Inference (Ollama on Jetson or Dev Machine)
-    OLLAMA_URL: str = Field(default="http://127.0.0.1:11434")
-    OLLAMA_MODEL: str = Field(default="qwen2.5-coder:7b")
+    # Local Edge Inference (Ollama on Jetson or Dev Machine).
+    # Optional and opt-in: a board without a local model server leaves this
+    # empty and infers in the cloud. Nothing in the stack requires it.
+    OLLAMA_URL: str = Field(default="", description="Local inference endpoint. Empty = cloud only.")
+    OLLAMA_MODEL: str = Field(default="", description="Local model name. Empty = cloud only.")
 
     # Hybrid Routing Mode: hybrid | near_cloud | local_only
     LLM_MODE: Literal["hybrid", "near_cloud", "local_only"] = Field(default="hybrid")

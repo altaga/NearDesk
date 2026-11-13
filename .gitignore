@@ -52,6 +52,10 @@ htmlcov/
 .mypy_cache/
 .ruff_cache/
 
+# Local Rust toolchain (per project, no global install) and build artifacts
+.toolchain/
+contracts/*/target/
+
 # OS
 .DS_Store
 Thumbs.db
@@ -76,5 +80,12 @@ test_screenshots/
 onboarding_screenshots/
 *.tar.gz
 Skills/
-scripts/
+# Only the repo-root scripts folder is runtime junk. The scripts inside the
+# apps (contract deployment, test vectors, round trips) are source code and
+# must be tracked.
+/scripts/
 .cf/
+
+# Worker local secrets
+.dev.vars
+.wrangler/

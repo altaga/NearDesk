@@ -1,3 +1,4 @@
+import asyncio
 import base64
 import json
 import logging
@@ -55,6 +56,33 @@ def b58encode(b: bytes) -> str:
             break
     return (B58_CHARS[0] * pad) + "".join(reversed(chars))
 
+async def post_rpc(
+    rpc_url: str,
+    payload: Dict[str, Any],
+    timeout: float = 8.0,
+    attempts: int = 3,
+) -> Optional[Dict[str, Any]]:
+    """
+    POST a JSON-RPC payload, retrying a few times.
+
+    The public NEAR RPC drops connections every now and then, and a dropped
+    read must not look like "the account does not exist".
+    """
+    last_error: Optional[Exception] = None
+    for attempt in range(attempts):
+        try:
+            async with httpx.AsyncClient(timeout=timeout) as client:
+                res = await client.post(rpc_url, json=payload)
+                data = res.json()
+            if isinstance(data, dict):
+                return data
+        except Exception as exc:  # pragma: no cover - network failure
+            last_error = exc
+        await asyncio.sleep(0.4 * (attempt + 1))
+    logger.warning(f"RPC call failed after {attempts} attempts: {last_error}")
+    return None
+
+
 class NearOnChainClient:
     """
     Pure Python NEAR Protocol On-Chain Client.
@@ -66,6 +94,11 @@ class NearOnChainClient:
         self.rpc_url = settings.NEAR_RPC_URL
         self.creds_file = settings.DATA_DIR / "near_node_key.json"
         self.priv_key, self.pub_key, self.account_id = self._load_or_generate_key()
+        # The public NEAR testnet RPC rate-limits by IP (HTTP 429). The desk
+        # polls every few seconds, so the on-chain snapshot is cached for a
+        # short while instead of hammering the chain on every tick.
+        self._status_cache: Dict[str, Tuple[float, Dict[str, Any]]] = {}
+        self._status_cache_ttl = 30.0
 
     def _load_or_generate_key(self) -> Tuple[ed25519.Ed25519PrivateKey, ed25519.Ed25519PublicKey, str]:
         # 1. Check if configured in secrets.env
@@ -120,8 +153,13 @@ class NearOnChainClient:
         return priv, pub, implicit_acc
 
     async def get_account_status(self, account_id: Optional[str] = None) -> Dict[str, Any]:
-        """Query on-chain account state from NEAR Testnet RPC."""
+        """Query on-chain account state from NEAR Testnet RPC (short-lived cache)."""
+        import time as _time
+
         target_acc = account_id or self.account_id
+        cached = self._status_cache.get(target_acc)
+        if cached and (_time.time() - cached[0]) < self._status_cache_ttl:
+            return cached[1]
         payload = {
             "jsonrpc": "2.0",
             "id": "neardesk-acc",
@@ -132,32 +170,40 @@ class NearOnChainClient:
                 "account_id": target_acc
             }
         }
-        try:
-            async with httpx.AsyncClient(timeout=10.0) as client:
-                res = await client.post(self.rpc_url, json=payload)
-                data = res.json()
-                if "result" in data:
-                    r = data["result"]
-                    balance_yocto = int(r.get("amount", "0"))
-                    balance_near = balance_yocto / 1e24
-                    return {
-                        "exists": True,
-                        "account_id": target_acc,
-                        "balance_near": round(balance_near, 4),
-                        "balance_yocto": str(balance_yocto),
-                        "storage_used_bytes": r.get("storage_usage", 0),
-                        "network": settings.NEAR_NETWORK
-                    }
-                else:
-                    return {
-                        "exists": False,
-                        "account_id": target_acc,
-                        "balance_near": 0.0,
-                        "network": settings.NEAR_NETWORK,
-                        "funding_help": f"This is an unactivated NEAR account. Send ~0.5 NEAR from testnet.mynearwallet.com to activate it."
-                    }
-        except Exception as e:
-            return {"exists": False, "account_id": target_acc, "error": str(e)}
+        data = await post_rpc(self.rpc_url, payload, timeout=10.0)
+        if data is None:
+            # The chain could not be read: that is not the same as "the
+            # account does not exist". The caller has to know the difference.
+            return {
+                "exists": False,
+                "unknown": True,
+                "account_id": target_acc,
+                "balance_near": 0.0,
+                "network": settings.NEAR_NETWORK,
+                "error": "The NEAR RPC could not be read.",
+            }
+        if "result" in data:
+            r = data["result"]
+            balance_yocto = int(r.get("amount", "0"))
+            balance_near = balance_yocto / 1e24
+            result = {
+                "exists": True,
+                "account_id": target_acc,
+                "balance_near": round(balance_near, 4),
+                "balance_yocto": str(balance_yocto),
+                "storage_used_bytes": r.get("storage_usage", 0),
+                "network": settings.NEAR_NETWORK
+            }
+            self._status_cache[target_acc] = (_time.time(), result)
+            return result
+        else:
+            return {
+                "exists": False,
+                "account_id": target_acc,
+                "balance_near": 0.0,
+                "network": settings.NEAR_NETWORK,
+                "funding_help": f"This is an unactivated NEAR account. Send ~0.5 NEAR from testnet.mynearwallet.com to activate it."
+            }
 
     async def get_access_key(self, account_id: str, pub_bytes: bytes) -> Optional[Dict[str, Any]]:
         """Query nonce of the access key."""
@@ -191,15 +237,9 @@ class NearOnChainClient:
             "method": "block",
             "params": {"finality": "final"}
         }
-        try:
-            async with httpx.AsyncClient(timeout=8.0) as client:
-                res = await client.post(self.rpc_url, json=payload)
-                data = res.json()
-                if "result" in data and "header" in data["result"]:
-                    b58_hash = data["result"]["header"]["hash"]
-                    return b58decode(b58_hash)
-        except Exception:
-            pass
+        data = await post_rpc(self.rpc_url, payload)
+        if data and "result" in data and "header" in data["result"]:
+            return b58decode(data["result"]["header"]["hash"])
         return None
 
     def serialize_string(self, s: str) -> bytes:

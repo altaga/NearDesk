@@ -1,7 +1,6 @@
 import logging
 from typing import Dict, Any, Tuple
 from app.config import settings
-from app.near_ai.budget import budget_manager
 
 logger = logging.getLogger("neardesk.router")
 
@@ -33,13 +32,12 @@ class HybridRouter:
         """
         lower = message.lower()
 
-        # 1. Check strict budget limit
-        budget_status = budget_manager.get_status()
-        if budget_status["hard_limit_reached"]:
-            return "local_fast", "budget_ceiling_reached_halt_cloud"
-
         # 2. Check LLM_MODE configuration
         if settings.LLM_MODE == "local_only":
+            # A board with no local inference target cannot infer locally.
+            # It goes to the cloud rather than pretend a local answer exists.
+            if not settings.OLLAMA_URL:
+                return "near_cloud", "local_only_requested_but_no_local_inference_target"
             return "local_fast", "forced_local_only_mode"
         if settings.LLM_MODE == "near_cloud":
             return "near_cloud", "forced_near_cloud_mode"

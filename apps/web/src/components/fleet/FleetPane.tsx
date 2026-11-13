@@ -1,42 +1,23 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { Radio, RefreshCw, Plus, Check, Shield, Cpu, ExternalLink } from "lucide-react";
-import { discoverNodes, fetchPairingStatus } from "../../lib/api";
-import { DiscoveredNode, BoardPairingStatus, NearAccountStatus } from "../../lib/types";
+import { Radio, RefreshCw, Plus, Shield, Cpu, Boxes, CircleSlash } from "lucide-react";
+import { discoverNodes, fetchPairingStatus, fetchFleetRegistry } from "../../lib/api";
+import {
+  DiscoveredNode,
+  BoardPairingStatus,
+  NearAccountStatus,
+  FleetRegistry,
+} from "../../lib/types";
 
 interface FleetPaneProps {
   onOpenPairing: () => void;
   account: NearAccountStatus | null;
+  registry: FleetRegistry | null;
 }
 
-export const FleetPane: React.FC<FleetPaneProps> = ({ onOpenPairing, account }) => {
-  const [nodes, setNodes] = useState<DiscoveredNode[]>([
-    {
-      label: "Local Edge Station (Dev Host)",
-      url: "http://127.0.0.1:8000",
-      type: "local_node",
-      reachable: true,
-      detected_hardware: "NVIDIA Jetson Platform",
-      status: "online",
-    },
-    {
-      label: "Jetson USB Gadget Link",
-      url: "http://192.168.55.1:8800",
-      type: "usb_gadget",
-      reachable: false,
-      detected_hardware: "Jetson Orin (USB Gadget)",
-      status: "standby_ready",
-    },
-    {
-      label: "Docker Board Emulator 01",
-      url: "http://127.0.0.1:18101",
-      type: "docker_emu",
-      reachable: false,
-      detected_hardware: "Orin Nano Container",
-      status: "standby_ready",
-    },
-  ]);
+export const FleetPane: React.FC<FleetPaneProps> = ({ onOpenPairing, account, registry }) => {
+  const [nodes, setNodes] = useState<DiscoveredNode[]>([]);
   const [pairingStatus, setPairingStatus] = useState<BoardPairingStatus | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
 
@@ -57,6 +38,10 @@ export const FleetPane: React.FC<FleetPaneProps> = ({ onOpenPairing, account }) 
     return () => clearInterval(interval);
   }, []);
 
+  const boards = registry?.boards ?? [];
+  const isEmpty = registry !== null && !registry.chain_error && boards.length === 0;
+  const chainUnreachable = registry?.chain_error === true;
+
   return (
     <div className="flex-1 bg-[#101216] border border-[#1E222A] rounded p-4 flex flex-col gap-3.5 h-full min-h-0 font-mono">
       {/* Header */}
@@ -65,10 +50,16 @@ export const FleetPane: React.FC<FleetPaneProps> = ({ onOpenPairing, account }) 
           <Radio className="w-4 h-4 text-[#00EC97]" />
           <div>
             <h2 className="text-xs font-semibold uppercase tracking-wider text-[#EDEDEF]">
-              NearDesk Sovereign Hardware Fleet
+              NearDesk Hardware Fleet
             </h2>
             <p className="text-[10px] text-[#7E8492]">
-              Manage clusters of NVIDIA Jetson Orin boards, emulators, and local edge stations.
+              {chainUnreachable
+                ? "The registry could not be read from the chain"
+                : registry
+                ? `Operator ${registry.operator.slice(0, 8)}... — ${boards.length} board${
+                    boards.length === 1 ? "" : "s"
+                  } in your registry`
+                : "Loading your hardware registry..."}
             </p>
           </div>
         </div>
@@ -76,6 +67,7 @@ export const FleetPane: React.FC<FleetPaneProps> = ({ onOpenPairing, account }) 
         <div className="flex items-center gap-2">
           <button
             onClick={loadFleet}
+            aria-label="Refresh fleet"
             className="p-1.5 text-[#7E8492] hover:text-[#00EC97] bg-[#14171E] rounded border border-[#1E222A] transition-colors"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
@@ -90,59 +82,190 @@ export const FleetPane: React.FC<FleetPaneProps> = ({ onOpenPairing, account }) 
         </div>
       </div>
 
-      {/* Cluster Nodes Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 flex-1 overflow-y-auto pr-0.5">
-        {nodes.map((node, idx) => (
-          <div
-            key={idx}
-            className={`border rounded p-3 flex flex-col gap-2.5 transition-colors ${
-              node.reachable
-                ? "bg-[#0A0C0F] border-[#00EC97]/40"
-                : "bg-[#090A0D] border-[#1A1D24] opacity-80"
-            }`}
+      {/* The chain did not answer: the registry is unknown, not empty */}
+      {chainUnreachable ? (
+        <div className="flex-1 flex flex-col items-center justify-center gap-4 text-center">
+          <div className="w-14 h-14 rounded-xl bg-[#0A0C0F] border border-[#1E222A] flex items-center justify-center">
+            <CircleSlash className="w-6 h-6 text-amber-400" />
+          </div>
+          <div className="flex flex-col gap-1.5 max-w-md">
+            <h3 className="text-sm font-semibold text-[#EDEDEF]">
+              The registry could not be read
+            </h3>
+            <p className="text-[11px] text-[#7E8492] leading-relaxed font-sans">
+              Your hardware registry lives in a NEAR contract. The chain did not answer, so the
+              desk cannot tell whether you have boards registered. That is not the same as
+              having none.
+            </p>
+            {registry?.detail ? (
+              <p className="text-[10px] text-[#555C6E] font-mono break-words">
+                {registry.detail}
+              </p>
+            ) : null}
+          </div>
+          <button
+            onClick={loadFleet}
+            className="px-4 py-2.5 border border-[#00EC97]/40 text-[#00EC97] hover:bg-[#00EC97]/10 font-semibold text-xs rounded flex items-center gap-2 transition-colors"
           >
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <div className={`w-2 h-2 rounded-full ${node.reachable ? "bg-[#00EC97]" : "bg-neutral-600"}`} />
-                <span className="text-xs font-semibold text-[#EDEDEF]">
-                  {node.label}
-                </span>
-              </div>
-              <span
-                className={`text-[9px] font-mono px-2 py-0.5 rounded border uppercase ${
-                  node.reachable
-                    ? "bg-[#0E1512] text-[#00EC97] border-[#00EC97]/30"
-                    : "bg-[#14161C] text-[#6B7280] border-[#1E222A]"
-                }`}
-              >
-                {node.reachable ? "ONLINE / ACTIVE" : node.status}
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
+            <span>Read the chain again</span>
+          </button>
+        </div>
+      ) : /* EMPTY REGISTRY: the only move is to pair hardware */ isEmpty ? (
+        <div className="flex-1 flex flex-col items-center justify-center gap-4 text-center">
+          <div className="w-14 h-14 rounded-xl bg-[#0A0C0F] border border-[#1E222A] flex items-center justify-center">
+            <CircleSlash className="w-6 h-6 text-amber-400" />
+          </div>
+          <div className="flex flex-col gap-1.5 max-w-md">
+            <h3 className="text-sm font-semibold text-[#EDEDEF]">
+              Your hardware registry is empty
+            </h3>
+            <p className="text-[11px] text-[#7E8492] leading-relaxed font-sans">
+              No Jetson boards are registered under{" "}
+              <span className="text-[#00EC97] font-mono">
+                {registry?.operator.slice(0, 12)}...
               </span>
+              . The rest of the desk stays locked until you pair one, because there is no
+              edge hardware to act on yet.
+            </p>
+          </div>
+          <button
+            onClick={onOpenPairing}
+            className="px-4 py-2.5 bg-[#00EC97] hover:bg-[#00FFA3] text-[#08090B] font-semibold text-xs rounded flex items-center gap-2 transition-colors"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Pair a Jetson board</span>
+          </button>
+        </div>
+      ) : (
+        <>
+          {/* Registered hardware */}
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center gap-2 text-[10px] uppercase tracking-wider text-[#6B7280]">
+              <Boxes className="w-3 h-3" />
+              <span>Registered hardware</span>
+              <span className="text-[#3A404F]">|</span>
+              <span className="text-[#00EC97] normal-case">{boards.length}</span>
             </div>
 
-            <div className="flex flex-col gap-1 text-[10px] text-[#7E8492] bg-[#0E1015] p-2 rounded border border-[#16181F]">
-              <div className="flex items-center justify-between">
-                <span>Endpoint URL:</span>
-                <span className="text-[#EDEDEF]">{node.url}</span>
+            {boards.length === 0 ? (
+              <p className="text-[11px] text-[#6B7280] font-sans">
+                Reading your registry from the NEAR chain...
+              </p>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {boards.map((board) => (
+                  <div
+                    key={board.board_id}
+                    className="bg-[#0A0C0F] border border-[#00EC97]/40 rounded p-3 flex flex-col gap-2.5"
+                  >
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <div
+                          className={`w-2 h-2 rounded-full ${
+                            board.connected ? "bg-[#00EC97]" : "bg-neutral-600"
+                          }`}
+                        />
+                        <span className="text-xs font-semibold text-[#EDEDEF]">
+                          {board.board_id}
+                        </span>
+                      </div>
+                      <span
+                        className={`text-[9px] font-mono px-2 py-0.5 rounded border uppercase ${
+                          board.connected
+                            ? "bg-[#0E1512] text-[#00EC97] border-[#00EC97]/30"
+                            : "bg-[#14161C] text-[#6B7280] border-[#1E222A]"
+                        }`}
+                      >
+                        {board.connected ? "ONLINE" : "OFFLINE"}
+                      </span>
+                    </div>
+
+                    <div className="flex flex-col gap-1 text-[10px] text-[#7E8492] bg-[#0E1015] p-2 rounded border border-[#16181F]">
+                      <div className="flex items-center justify-between">
+                        <span>Endpoint:</span>
+                        <span className="text-[#EDEDEF]">{board.endpoint}</span>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span>Hardware:</span>
+                        <span className="text-[#00EC97]">{board.hardware_type}</span>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span>Link:</span>
+                        <span className="text-[#9CA3AF]">{board.connection_type}</span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between text-[10px] text-[#555C6E]">
+                      <span className="flex items-center gap-1">
+                        <Shield
+                          className={`w-2.5 h-2.5 ${
+                            board.declaration_verified ? "text-[#00EC97]" : "text-amber-400"
+                          }`}
+                        />
+                        {board.declaration_verified
+                          ? "Signed declaration verified (station key)"
+                          : board.on_chain_registration === "unsigned"
+                          ? "Unsigned: no station key available"
+                          : "Declaration not signed"}
+                      </span>
+                    </div>
+                  </div>
+                ))}
               </div>
-              <div className="flex items-center justify-between">
-                <span>Hardware Target:</span>
-                <span className="text-[#00EC97]">{node.detected_hardware || "NVIDIA Jetson Platform"}</span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span>Connection Type:</span>
-                <span className="text-[#9CA3AF]">{node.type}</span>
-              </div>
+            )}
+          </div>
+
+          {/* Discovery: boards that are reachable but not registered yet */}
+          <div className="flex flex-col gap-2 flex-1 min-h-0">
+            <div className="flex items-center gap-2 text-[10px] uppercase tracking-wider text-[#6B7280]">
+              <Cpu className="w-3 h-3" />
+              <span>Discovered endpoints</span>
+              <span className="text-[#3A404F]">|</span>
+              <span className="normal-case">not registered</span>
             </div>
 
-            <div className="flex items-center justify-between text-[10px] text-[#555C6E] pt-0.5">
-              <span>Owner: <b className="text-[#7E8492] font-normal">{account?.account_id ? `${account.account_id.slice(0, 8)}...` : "sovereign"}</b></span>
-              <span className="text-[#00EC97] flex items-center gap-1">
-                <Shield className="w-2.5 h-2.5" /> Bound
-              </span>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 overflow-y-auto pr-0.5">
+              {nodes.map((node, idx) => (
+                <div
+                  key={idx}
+                  className={`border rounded p-2.5 flex items-center justify-between transition-colors ${
+                    node.reachable
+                      ? "bg-[#0A0C0F] border-[#00EC97]/30"
+                      : "bg-[#090A0D] border-[#1A1D24] opacity-75"
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div
+                      className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                        node.reachable ? "bg-[#00EC97]" : "bg-neutral-600"
+                      }`}
+                    />
+                    <div className="flex flex-col min-w-0">
+                      <span className="text-[11px] font-medium text-[#EDEDEF] truncate">
+                        {node.label}
+                      </span>
+                      <span className="text-[10px] font-mono text-[#6B7280] truncate">
+                        {node.url}
+                      </span>
+                    </div>
+                  </div>
+
+                  <span
+                    className={`text-[9px] font-mono px-2 py-0.5 rounded border uppercase shrink-0 ${
+                      node.reachable
+                        ? "bg-[#0E1512] text-[#00EC97] border-[#00EC97]/30"
+                        : "bg-[#14161C] text-[#6B7280] border-[#1E222A]"
+                    }`}
+                  >
+                    {node.reachable ? "REACHABLE" : node.status}
+                  </span>
+                </div>
+              ))}
             </div>
           </div>
-        ))}
-      </div>
+        </>
+      )}
     </div>
   );
 };

@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "test:nep413": "node scripts/check-nep413-vectors.mjs"
   },
   "dependencies": {
     "@meteorwallet/sdk": "^3.24.1",

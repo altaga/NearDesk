@@ -146,7 +146,7 @@ export const AgentDIDCard: React.FC = () => {
             </div>
             <div className="flex items-center justify-between text-[#7E8492]">
               <span>Hardware Platform</span>
-              <span className="text-[#EDEDEF]">{vc?.credentialSubject.hardwarePlatform || "NVIDIA Jetson Orin"}</span>
+              <span className="text-[#EDEDEF]">{vc?.credentialSubject.hardwarePlatform || "NVIDIA Jetson Nano"}</span>
             </div>
             <div className="flex items-center justify-between text-[#7E8492]">
               <span>Enclave Security</span>

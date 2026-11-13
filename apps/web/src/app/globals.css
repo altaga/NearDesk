@@ -13,6 +13,14 @@
   --near-green: #00EC97;
 }
 
+html {
+  /* Anchor navigation clears the sticky header */
+  scroll-padding-top: 5rem;
+  /* Only the horizontal axis is clipped, so the document still scrolls
+     vertically and `position: sticky` keeps working against the viewport. */
+  overflow-x: hidden;
+}
+
 body {
   color: var(--foreground);
   background: var(--background);
@@ -20,7 +28,7 @@ body {
   letter-spacing: -0.011em;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  overflow: hidden;
+  min-height: 100%;
 }
 
 /* Subtle, refined scrollbar */

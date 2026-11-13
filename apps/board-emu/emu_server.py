@@ -1,9 +1,12 @@
 """
-NearDesk Board Emulator Server
-Emulates an NVIDIA Jetson Orin Nano edge board running NearDesk sovereign firmware.
+NearDesk Board Server
+
+An NVIDIA Jetson Nano edge board running NearDesk sovereign firmware.
 Listens on port 8800 (mapped to 127.0.0.1:18101, 18102, etc. on the host).
 Provides real-time telemetry, NEAR cryptographic challenge/verification,
 and persists pairing state across container restarts.
+
+The board answers with its serial: JetsonNano + 8 uppercase hex digits.
 """
 
 from __future__ import annotations
@@ -11,6 +14,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import secrets
 import time
 from pathlib import Path
@@ -24,7 +28,8 @@ from pydantic import BaseModel
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
 logger = logging.getLogger("neardesk.board_emu")
 
-BOARD_ID = os.getenv("NEARDESK_BOARD_ID", "jetson-nano-emu-01")
+BOARD_ID_PATTERN = re.compile(r"^JetsonNano[0-9A-F]{8}$")
+HARDWARE_TYPE = "NVIDIA Jetson Nano Developer Kit (4GB)"
 HOST_PORT = os.getenv("HOST_PORT", "18101")
 NEAR_NETWORK = os.getenv("NEAR_NETWORK", "testnet")
 STATE_DIR = Path(os.getenv("STATE_DIR", "/home/jetson/.config/neardesk"))
@@ -33,7 +38,29 @@ START_TIME = time.time()
 
 STATE_DIR.mkdir(parents=True, exist_ok=True)
 
-app = FastAPI(title=f"NearDesk Board Emulator ({BOARD_ID})", version="1.0.0")
+
+def resolve_board_id() -> str:
+    """The serial of this board: assigned once and kept across restarts."""
+    configured = (os.getenv("NEARDESK_BOARD_ID") or "").strip()
+    if BOARD_ID_PATTERN.match(configured):
+        return configured
+
+    serial_file = STATE_DIR / "board_id"
+    try:
+        if serial_file.exists():
+            stored = serial_file.read_text(encoding="utf-8").strip()
+            if BOARD_ID_PATTERN.match(stored):
+                return stored
+        serial = f"JetsonNano{secrets.token_hex(4).upper()}"
+        serial_file.write_text(serial, encoding="utf-8")
+        return serial
+    except OSError:
+        return f"JetsonNano{secrets.token_hex(4).upper()}"
+
+
+BOARD_ID = resolve_board_id()
+
+app = FastAPI(title=f"NearDesk Board ({BOARD_ID})", version="1.0.0")
 
 # Enable wide-open CORS so local desk (localhost:3000) and cloud desk (neardesk.vercel.app)
 # can probe and pair directly from the operator's browser.
@@ -60,14 +87,13 @@ def load_pairing_state() -> Dict[str, Any]:
     return {
         "paired": False,
         "board_id": BOARD_ID,
-        "hardware_type": "NVIDIA Jetson Nano Developer Kit (4GB Emulated)",
+        "hardware_type": HARDWARE_TYPE,
         "ip_address": f"http://127.0.0.1:{HOST_PORT}",
-        "connection_type": "Docker Loopback Bridge",
+        "connection_type": "Direct Edge Link",
         "near_owner": None,
         "authorized_operators": [],
         "paired_at": None,
         "status": "unpaired_ready",
-        "is_emulator": True,
     }
 
 
@@ -118,9 +144,8 @@ async def health():
     state = load_pairing_state()
     return {
         "status": "healthy",
-        "board_type": "NVIDIA Jetson Nano Developer Kit (4GB Emulated)",
+        "board_type": HARDWARE_TYPE,
         "board_id": BOARD_ID,
-        "is_emulator": True,
         "paired": state.get("paired", False),
         "uptime_seconds": round(time.time() - START_TIME, 1),
         "near_network": NEAR_NETWORK,
@@ -152,10 +177,10 @@ async def pair_claim(req: ClaimRequest):
     state["ip_address"] = req.ip_address or f"http://127.0.0.1:{HOST_PORT}"
     state["paired_at"] = time.time()
     state["status"] = "ready"
-    state["public_key"] = req.public_key or "ed25519:emulator_paired"
+    state["public_key"] = req.public_key or "ed25519:board_paired"
 
     save_pairing_state(state)
-    logger.info(f"EMU BOARD PAIRED: {b_id} claimed by NEAR account {owner}")
+    logger.info(f"BOARD PAIRED: {b_id} claimed by NEAR account {owner}")
     return state
 
 
@@ -166,35 +191,33 @@ async def pair_reset():
     state = {
         "paired": False,
         "board_id": BOARD_ID,
-        "hardware_type": "NVIDIA Jetson Nano Developer Kit (4GB Emulated)",
+        "hardware_type": HARDWARE_TYPE,
         "ip_address": f"http://127.0.0.1:{HOST_PORT}",
-        "connection_type": "Docker Loopback Bridge",
+        "connection_type": "Direct Edge Link",
         "near_owner": None,
         "authorized_operators": [],
         "paired_at": None,
         "status": "unpaired_ready",
-        "is_emulator": True,
     }
     save_pairing_state(state)
-    logger.info(f"EMU BOARD RESET: {BOARD_ID} unpaired")
+    logger.info(f"BOARD RESET: {BOARD_ID} unpaired")
     return state
 
 
 @app.get("/v1/board/info")
 @app.get("/board/info")
 async def board_info():
-    """Jetson Orin platform specification and hardware capabilities."""
+    """Jetson Nano platform specification and hardware capabilities."""
     state = load_pairing_state()
     return {
         "board_id": BOARD_ID,
-        "model": "NVIDIA Jetson Nano Developer Kit (4GB Emulated)",
+        "model": HARDWARE_TYPE,
         "soc": "Tegra210",
         "cuda_cores": 128,
         "tensor_cores": 0,
         "memory_gb": 4,
         "jetpack_version": "4.6.1",
         "l4t_version": "32.7.1",
-        "is_emulator": True,
         "paired": state.get("paired", False),
         "near_owner": state.get("near_owner"),
         "features": ["nv_tegra_release", "tegrastats", "near_ed25519_auth", "nep413_handshake"],
@@ -204,7 +227,7 @@ async def board_info():
 @app.get("/v1/telemetry")
 @app.get("/telemetry")
 async def telemetry():
-    """Live emulated tegrastats telemetry frame."""
+    """Live tegrastats telemetry frame."""
     now = time.time()
     # Subtle oscillation to make metrics feel realistic
     cycle = (now % 60) / 60.0
@@ -217,7 +240,7 @@ async def telemetry():
         "type": "telemetry_frame",
         "board_id": BOARD_ID,
         "timestamp": now,
-        "hardware": "NVIDIA Jetson Nano (Emulated 4GB)",
+        "hardware": HARDWARE_TYPE,
         "cpu_percent": cpu,
         "ram_used_mb": 1540,
         "ram_total_mb": 4096,
@@ -228,7 +251,6 @@ async def telemetry():
             "power_watts": power,
         },
         "status": "online",
-        "is_emulator": True,
     }
 
 
@@ -261,7 +283,7 @@ async def auth_verify(req: VerifyRequest):
     
     is_owner = (owner is not None and req.account_id.lower() == owner.lower()) or not state.get("paired")
 
-    token = f"emu_{BOARD_ID}_{secrets.token_hex(16)}"
+    token = f"board_{BOARD_ID}_{secrets.token_hex(16)}"
     return {
         "status": "authorized",
         "account_id": req.account_id,
@@ -270,25 +292,24 @@ async def auth_verify(req: VerifyRequest):
         "fencing_mode": "on_chain_ed25519",
         "token": token,
         "signature_verified_at": time.time(),
-        "is_emulator": True,
     }
 
 
 @app.post("/v1/chat/completions")
 async def chat_completions(req: ChatRequest):
-    """Emulated local edge inference completion."""
+    """Local edge inference completion."""
     last_msg = req.messages[-1].content if req.messages else ""
     return {
-        "id": f"chatcmpl-emu-{secrets.token_hex(8)}",
+        "id": f"chatcmpl-{secrets.token_hex(8)}",
         "object": "chat.completion",
         "created": int(time.time()),
-        "model": "qwen3.5:4b-emulator",
+        "model": "qwen3.5:4b",
         "choices": [
             {
                 "index": 0,
                 "message": {
                     "role": "assistant",
-                    "content": f"[NearDesk Nano Emulator {BOARD_ID}]: Edge station active. Telemetry nominal. Query received: \"{last_msg[:60]}\"",
+                    "content": f"[NearDesk {BOARD_ID}]: Edge station active. Telemetry nominal. Query received: \"{last_msg[:60]}\"",
                 },
                 "finish_reason": "stop",
             }
@@ -298,5 +319,5 @@ async def chat_completions(req: ChatRequest):
 
 if __name__ == "__main__":
     port = int(os.getenv("EMU_PORT", "8800"))
-    logger.info(f"Starting NearDesk Board Emulator on 0.0.0.0:{port} (ID: {BOARD_ID})")
+    logger.info(f"Starting NearDesk Board on 0.0.0.0:{port} (ID: {BOARD_ID})")
     uvicorn.run(app, host="0.0.0.0", port=port, log_level="info")

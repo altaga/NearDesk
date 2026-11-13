@@ -50,7 +50,7 @@ npm run emu:logs
    npm run dev:web
    ```
 2. Open `http://localhost:3000` in your browser.
-3. The web console automatically detects the container at `http://127.0.0.1:8000` or via the **Onboarding Wizard** on port `18101`.
+3. The web console detects the container at `http://127.0.0.1:8000` (also through the **Onboarding Wizard**).
 
 ### 4. Stop the Container
 ```bash
@@ -64,8 +64,6 @@ npm run emu:down
 | Host Port | Container Port | Purpose |
 |---|---|---|
 | `127.0.0.1:8000` | `8000` | Direct NearDesk Core API (Next.js reverse proxy target) |
-| `127.0.0.1:18101` | `8000` | Hardware Discovery Bridge for the Onboarding Wizard |
-| `127.0.0.1:8800` | `8000` | Emulated USB-C Gadget Link alias |
 
 ---
 

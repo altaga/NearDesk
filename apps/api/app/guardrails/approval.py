@@ -92,6 +92,19 @@ class ApprovalManager:
                             "executed_at": time.time()
                         }
 
+            elif req.action_type == "intent_swap":
+                # The desk quotes and gates the intent, but it does not sign the
+                # Intents deposit transaction. Say so instead of implying a swap.
+                req.payload["execution_result"] = {
+                    "status": "not_executed",
+                    "output": (
+                        "Quote approved by the operator. The Intents deposit "
+                        "transaction was not signed by the desk, so no swap was "
+                        "broadcast."
+                    ),
+                    "executed_at": time.time()
+                }
+
             try:
                 from app.near_chain.audit import audit_trail
                 audit_trail.record_action(

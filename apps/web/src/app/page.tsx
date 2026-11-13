@@ -3,7 +3,6 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import {
-  Cpu,
   ShieldCheck,
   Terminal,
   Radio,
@@ -11,7 +10,6 @@ import {
   Lock,
   Zap,
   Activity,
-  KeyRound,
   ExternalLink,
   ChevronRight,
   Flame,
@@ -20,74 +18,100 @@ import {
   Network,
 } from "lucide-react";
 import { getStoredWalletSession, WalletSession } from "../lib/wallet";
+import { BootScreen } from "../components/BootScreen";
 
 export default function PresentationPage() {
   const [walletSession, setWalletSession] = useState<WalletSession | null>(null);
+  const [isScrolled, setIsScrolled] = useState<boolean>(false);
+  const [isCheckingSession, setIsCheckingSession] = useState<boolean>(true);
 
   useEffect(() => {
     setWalletSession(getStoredWalletSession());
+    setIsCheckingSession(false);
   }, []);
 
+  // Elevate the header once the page starts scrolling
+  useEffect(() => {
+    const onScroll = () => setIsScrolled(window.scrollY > 8);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  // Boot loader while the stored session is read on refresh.
+  if (isCheckingSession) {
+    return (
+      <BootScreen
+        message="Restoring operator session..."
+        hint="Reading secure storage and verifying wallet credentials"
+      />
+    );
+  }
+
   return (
-    <div className="min-h-screen w-screen bg-[#07080A] text-[#EDEDEF] flex flex-col font-sans selection:bg-[#00EC97]/20 selection:text-[#00EC97] overflow-x-hidden">
+    <div className="min-h-screen w-full bg-[#07080A] text-[#EDEDEF] flex flex-col font-sans selection:bg-[#00EC97]/20 selection:text-[#00EC97]">
       {/* 1. Header / Navbar */}
-      <header className="sticky top-0 z-40 w-full px-6 py-4 flex items-center justify-between border-b border-[#14171E] bg-[#07080A]/85 backdrop-blur-md">
-        <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded bg-[#10131A] border border-[#1E232E] flex items-center justify-center p-1 shadow-sm">
+      <header
+        className={`sticky top-0 z-40 w-full border-b transition-all duration-300 ${
+          isScrolled
+            ? "border-[#1A1E27] bg-[#07080A]/92 shadow-[0_12px_32px_-20px_rgba(0,0,0,1)] backdrop-blur-xl"
+            : "border-[#12151C]/80 bg-[#07080A]/70 backdrop-blur-md"
+        }`}
+      >
+        {/* Hairline accent under the bar */}
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-transparent via-[#00EC97]/35 to-transparent" />
+
+        <div className="relative mx-auto grid h-16 max-w-6xl grid-cols-[1fr_auto_1fr] items-center gap-4 px-6">
+          {/* Brand */}
+          <Link href="/" className="group col-start-1 flex items-center gap-2.5 min-w-0 justify-self-start">
             <img
               src="/logos/logo-symbol-color-dark.png"
               alt="NearDesk Logo"
-              className="w-full h-full object-contain"
+              className="h-[22px] w-[22px] shrink-0 object-contain"
             />
-          </div>
-          <div className="flex flex-col">
-            <span className="text-sm font-semibold tracking-tight text-[#EDEDEF]">
-              NearDesk
+            <span className="flex min-w-0 flex-col leading-none">
+              <span className="text-[17px] font-semibold tracking-tight text-[#EDEDEF]">
+                Near<span className="text-[#00EC97]">Desk</span>
+              </span>
+              <span className="mt-[5px] hidden truncate text-[10px] font-medium uppercase tracking-[0.16em] text-[#5F6675] sm:block">
+                Sovereign Edge AI
+              </span>
             </span>
-            <span className="text-[10px] font-mono text-[#717786]">
-              Sovereign Jetson AI Desk
-            </span>
+          </Link>
+
+          {/* Center Live Status Cluster — truly centered via grid, not flex */}
+          <div className="col-start-2 hidden justify-self-center lg:block">
+            <div className="flex items-center gap-3 rounded-full border border-[#171B23] bg-[#0A0C11]/80 px-4 py-1.5">
+              <span className="text-[11px] tracking-tight text-[#7E8492]">Jetson Nano</span>
+              <span className="h-3 w-px bg-[#232833]" />
+              <span className="text-[11px] tracking-tight text-[#7E8492]">WebRTC P2P</span>
+              <span className="h-3 w-px bg-[#232833]" />
+              <span className="text-[11px] font-medium tracking-tight text-[#00EC97]">
+                NEAR Testnet
+              </span>
+            </div>
           </div>
-        </div>
 
-        {/* Middle Hardware Pill */}
-        <div className="hidden md:flex items-center gap-2 px-3 py-1 bg-[#0E1015] border border-[#1B1F28] rounded-full text-[11px] font-mono text-[#8C92A0]">
-          <span className="w-2 h-2 rounded-full bg-[#00EC97] animate-pulse" />
-          <span>NVIDIA Jetson Orin Platform</span>
-          <span className="text-[#3A404F]">/</span>
-          <span>WebRTC P2P</span>
-          <span className="text-[#3A404F]">/</span>
-          <span className="text-[#00EC97]">NEAR Testnet Active</span>
-        </div>
-
-        {/* Actions */}
-        <div className="flex items-center gap-2.5">
-          {walletSession?.connected ? (
-            <Link
-              href="/dashboard"
-              className="px-3.5 py-1.5 bg-[#00EC97] hover:bg-[#00D687] text-[#08090C] font-semibold text-xs rounded transition-all flex items-center gap-1.5 shadow-sm"
-            >
-              <span>Operator Dashboard</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </Link>
-          ) : (
-            <>
-              <Link
-                href="/login"
-                className="px-3 py-1.5 bg-[#12151D] hover:bg-[#181D26] border border-[#222733] hover:border-[#00EC97]/40 text-[#EDEDEF] text-xs font-medium rounded transition-all flex items-center gap-1.5"
-              >
-                <KeyRound className="w-3.5 h-3.5 text-[#00EC97]" />
-                <span>Connect Wallet</span>
-              </Link>
+          {/* Actions */}
+          <div className="col-start-3 flex items-center justify-end gap-2.5 justify-self-end">
+            {walletSession?.connected ? (
               <Link
                 href="/dashboard"
-                className="px-3.5 py-1.5 bg-[#00EC97] hover:bg-[#00D687] text-[#08090C] font-semibold text-xs rounded transition-all flex items-center gap-1 shadow-sm"
+                className="group flex items-center gap-2 rounded-lg bg-[#00EC97] px-4 py-2 text-xs font-semibold text-[#08090C] shadow-[0_8px_24px_-12px_rgba(0,236,151,0.9)] transition-all hover:bg-[#00FFA3]"
+              >
+                <span>Operator Dashboard</span>
+                <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
+              </Link>
+            ) : (
+              <Link
+                href="/dashboard"
+                className="group flex items-center gap-1.5 rounded-lg bg-[#00EC97] px-4 py-2 text-xs font-semibold text-[#08090C] shadow-[0_8px_24px_-12px_rgba(0,236,151,0.9)] transition-all hover:bg-[#00FFA3]"
               >
                 <span>Launch Desk</span>
-                <ChevronRight className="w-3.5 h-3.5" />
+                <ChevronRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
               </Link>
-            </>
-          )}
+            )}
+          </div>
         </div>
       </header>
 
@@ -111,21 +135,23 @@ export default function PresentationPage() {
 
         {/* CTAs */}
         <div className="mt-8 flex flex-wrap items-center justify-center gap-3.5">
-          <Link
-            href="/login"
-            className="px-5 py-2.5 bg-[#00EC97] hover:bg-[#00D687] text-[#08090C] font-semibold text-sm rounded transition-all flex items-center gap-2 shadow-lg shadow-[#00EC97]/10"
-          >
-            <Lock className="w-4 h-4" />
-            <span>Connect Wallet & Enter Desk</span>
-          </Link>
-
-          <Link
-            href="/dashboard"
-            className="px-5 py-2.5 bg-[#12151D] hover:bg-[#181D26] border border-[#222733] hover:border-[#353D4E] text-[#EDEDEF] font-medium text-sm rounded transition-all flex items-center gap-2"
-          >
-            <span>Explore Live Dashboard</span>
-            <ArrowRight className="w-4 h-4 text-[#717786]" />
-          </Link>
+          {walletSession?.connected ? (
+            <Link
+              href="/dashboard"
+              className="px-5 py-2.5 bg-[#00EC97] hover:bg-[#00D687] text-[#08090C] font-semibold text-sm rounded transition-all flex items-center gap-2 shadow-lg shadow-[#00EC97]/10"
+            >
+              <span>Open Operator Dashboard</span>
+              <ArrowRight className="w-4 h-4" />
+            </Link>
+          ) : (
+            <Link
+              href="/login"
+              className="px-5 py-2.5 bg-[#00EC97] hover:bg-[#00D687] text-[#08090C] font-semibold text-sm rounded transition-all flex items-center gap-2 shadow-lg shadow-[#00EC97]/10"
+            >
+              <Lock className="w-4 h-4" />
+              <span>Connect Wallet & Enter Desk</span>
+            </Link>
+          )}
         </div>
 
         {/* Quick Specs Strip */}
@@ -144,13 +170,13 @@ export default function PresentationPage() {
 
           <div className="p-4 bg-[#0B0D11] border border-[#171A21] rounded">
             <span className="text-[10px] font-mono uppercase text-[#6B7280]">Model Router</span>
-            <div className="text-sm font-semibold text-[#EDEDEF] mt-0.5">Hybrid Edge / NEAR AI Cloud</div>
-            <p className="text-[11px] text-[#717786] mt-1">Ollama local edge + NEAR AI Cloud (TEE Enclaves)</p>
+            <div className="text-sm font-semibold text-[#EDEDEF] mt-0.5">NEAR AI Cloud</div>
+            <p className="text-[11px] text-[#717786] mt-1">Cloud inference (TEE Enclaves) from the board</p>
           </div>
 
           <div className="p-4 bg-[#0B0D11] border border-[#171A21] rounded">
             <span className="text-[10px] font-mono uppercase text-[#6B7280]">Hardware Target</span>
-            <div className="text-sm font-semibold text-[#EDEDEF] mt-0.5">NVIDIA Jetson Orin 8GB</div>
+            <div className="text-sm font-semibold text-[#EDEDEF] mt-0.5">NVIDIA Jetson Nano 4GB</div>
             <p className="text-[11px] text-[#717786] mt-1">Full Tegrastats, thermal sensors & GPIO control</p>
           </div>
         </div>
@@ -215,50 +241,21 @@ export default function PresentationPage() {
                   NEAR AI Cloud & Sovereign Budget
                 </h3>
                 <p className="text-xs text-[#7E8492] mt-2 leading-relaxed">
-                  Light queries execute locally on Jetson Orin Ampere GPU via Ollama. Complex reasoning routes dynamically to NEAR AI Cloud models (Llama 3.3 70B, Qwen 2.5 Coder, DeepSeek V3) with verifiable TEE hardware attestation and strict NEAR budget metering.
+                  The board holds the keys, the approval gates and the hardware. Every reasoning
+                  call runs in the NEAR AI Cloud (DeepSeek V3, attested) with verifiable TEE
+                  hardware attestation and strict NEAR budget metering. No local model server
+                  runs on the board.
                 </p>
               </div>
               <div className="mt-5 pt-4 border-t border-[#161A22] text-[11px] font-mono text-[#00EC97]">
-                Modes: Hybrid · Local-Fast · NEAR AI Cloud
+                Modes: Local-Fast (board facts, no tokens) · NEAR AI Cloud (reasoning)
               </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* 4. Live Node Status Banner */}
-      <section className="px-6 py-14 max-w-6xl mx-auto w-full">
-        <div className="p-6 bg-[#0C0E13] border border-[#1C202A] rounded-lg flex flex-col md:flex-row items-center justify-between gap-6">
-          <div className="flex items-center gap-4">
-            <div className="w-12 h-12 rounded bg-[#13161E] border border-[#232936] flex items-center justify-center text-[#00EC97] shrink-0">
-              <Cpu className="w-6 h-6" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 className="text-base font-semibold text-[#EDEDEF]">
-                  NVIDIA Jetson Edge Station Ready
-                </h3>
-                <span className="w-2 h-2 rounded-full bg-[#00EC97]" />
-              </div>
-              <p className="text-xs text-[#7E8492] mt-0.5">
-                Hardware Node: kratos · IP: 192.168.1.102 / 192.168.55.1 · Fast API Daemon v0.2.0 Active
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-3 shrink-0">
-            <Link
-              href="/login"
-              className="px-4 py-2 bg-[#00EC97] hover:bg-[#00D687] text-[#08090C] font-semibold text-xs rounded transition-all flex items-center gap-1.5"
-            >
-              <span>Connect Wallet</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </Link>
-          </div>
-        </div>
-      </section>
-
-      {/* 5. Minimalist Swiss Footer */}
+      {/* 4. Minimalist Swiss Footer */}
       <footer className="mt-auto px-6 py-6 border-t border-[#13161D] bg-[#07080A] flex flex-col md:flex-row items-center justify-between gap-3 text-xs text-[#6B7280] font-mono">
         <div className="flex items-center gap-2.5">
           <img

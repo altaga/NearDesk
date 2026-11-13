@@ -1,15 +1,19 @@
-from fastapi import FastAPI, HTTPException, Body, Request, Response, Query, WebSocket, WebSocketDisconnect
+import asyncio
+from fastapi import FastAPI, HTTPException, Header, Body, Request, Response, Query, WebSocket, WebSocketDisconnect, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any, Optional, Literal
 import json
+import os
 
 from app.config import settings
 from app.board.telemetry import telemetry_collector
 from app.board.ws_manager import board_ws_manager
 from app.board.pairing import pairing_manager
-from app.near_ai.budget import budget_manager
+from app.board import registry_chain
+from app.board import identity
 from app.near_ai.client import near_ai_client
+from app.cloudlink import cloud_link, require_local
 from app.near_chain.mpc import chain_signatures
 from app.near_chain.onchain import near_onchain
 from app.near_chain.keys import agent_keys
@@ -17,7 +21,7 @@ from app.near_chain.audit import audit_trail
 from app.near_agent.identity import agent_identity
 from app.near_agent.services import agent_economy
 from app.near_agent.did import agent_did
-from app.near_intents.swap import near_intents
+from app.near_intents.swap import near_intents, IntentsError
 from app.guardrails.approval import approval_manager
 from app.chat.engine import chat_engine
 from app.edge.files import list_files as fs_list, read_file as fs_read, write_file as fs_write
@@ -28,6 +32,7 @@ from app.vault.routes import router as vault_router
 from app.brains.routes import router as brains_router
 from app.webrtc import webrtc_manager
 from app.auth import near_auth_manager
+from app.auth.dependencies import require_session, require_owner
 
 app = FastAPI(
     title="NearDesk Sovereign Operator API",
@@ -47,11 +52,30 @@ app.include_router(vault_router)
 app.include_router(brains_router)
 
 # -------------------------------------------------------------
+# Operator Session
+# -------------------------------------------------------------
+
+@app.get("/v1/auth/session")
+async def get_operator_session(session: Dict[str, Any] = Depends(require_session)):
+    """Return the identity carried by the caller's session."""
+    return {
+        "authenticated": True,
+        "account_id": session.get("sub"),
+        "public_key": session.get("pk"),
+        "role": session.get("role"),
+        "is_owner": bool(session.get("is_owner", False)),
+        "network": session.get("network"),
+        "expires_at": session.get("exp"),
+    }
+
+
+# -------------------------------------------------------------
 # Data Models
 # -------------------------------------------------------------
 class ChatRequest(BaseModel):
     messages: List[Dict[str, str]]
     history: Optional[List[Dict[str, Any]]] = None
+    tier: Optional[Literal["light", "smart", "heavy"]] = None
 
 class DeriveAddressRequest(BaseModel):
     chain: str
@@ -64,6 +88,13 @@ class IntentQuoteRequest(BaseModel):
     amount_in: str
     slippage_bps: int = 50
 
+class IntentPrepareRequest(BaseModel):
+    asset_in: str
+    asset_out: str
+    amount_in: str
+    slippage_bps: int = 50
+    recipient: Optional[str] = None
+
 class ResolveApprovalRequest(BaseModel):
     approved: bool
     resolved_by: str = "operator"
@@ -75,6 +106,19 @@ class ClaimBoardRequest(BaseModel):
     board_id: str
     ip_address: str = "192.168.55.1"
     near_account: Optional[str] = None
+
+class RegistryProposalRequest(BaseModel):
+    board_id: str
+    hardware_type: str = "NVIDIA Jetson Edge Node"
+    endpoint: str = ""
+    operator_nonce: Optional[str] = None
+
+class RegistryPublishRequest(BaseModel):
+    declaration: Dict[str, Any]
+    station_signature: str
+    station_pubkey: str
+    operator_signature: str
+    operator_pubkey: str
 
 class SubmitPeerTaskRequest(BaseModel):
     client_agent: str
@@ -113,6 +157,7 @@ async def health():
         "status": "healthy",
         "service": "NearDesk API",
         "version": "0.2.0",
+        "board_id": identity.board_id(),
         "llm_mode": settings.LLM_MODE,
         "near_network": settings.NEAR_NETWORK,
         "jetson_detected": telemetry_collector.is_jetson,
@@ -140,21 +185,55 @@ async def get_board_processes(limit: int = 15):
     """List of active running processes on the edge station."""
     return telemetry_collector.get_processes(limit=limit)
 
-@app.get("/v1/budget")
-async def get_budget():
-    """Real-time USD budget status against the strict $10.00 ceiling."""
-    return budget_manager.get_status()
+# ---------------------------------------------------------------------------
+# Cloud link. Setup is the only local part: pair once (a code claimed from the
+# signed-in desk); afterwards the board only dials OUT to the cloud relay.
+# These endpoints refuse anything that arrived through the relay.
+# ---------------------------------------------------------------------------
+@app.get("/v1/setup/cloud")
+async def cloud_link_status(request: Request):
+    """Where the board stands: unpaired, pairing (with its code), offline or online."""
+    require_local(request)
+    return cloud_link.status()
 
-# -------------------------------------------------------------
-# Machine: Filesystem Workspace Routes
-# -------------------------------------------------------------
+
+@app.post("/v1/setup/cloud/pair")
+async def cloud_link_pair(request: Request):
+    """Start pairing: returns the short code to claim from the signed-in desk."""
+    require_local(request)
+    return await cloud_link.start_pairing()
+
+
+@app.delete("/v1/setup/cloud")
+async def cloud_link_unlink(request: Request, session: Dict[str, Any] = Depends(require_owner)):
+    """Owner: forget this board's cloud identity (to pair it again)."""
+    require_local(request)
+    await cloud_link.unlink()
+    return cloud_link.status()
+
+
+@app.on_event("startup")
+async def _start_cloud_link() -> None:
+    app.state.cloud_link_task = asyncio.create_task(cloud_link.run())
+
+
+@app.on_event("shutdown")
+async def _stop_cloud_link() -> None:
+    task = getattr(app.state, "cloud_link_task", None)
+    if task:
+        task.cancel()
+
+
+# AI budget and credits are not served by this board: the cloud (apps/cloud) is the
+# only ledger. The web app reaches it directly at /v1/budget*.
+
 @app.get("/v1/edge/files")
-async def list_files_endpoint(path: str = Query(default=".")):
+async def list_files_endpoint(path: str = Query(default="."), session: Dict[str, Any] = Depends(require_session)):
     """List files and folders in the operator workspace."""
     return fs_list(path)
 
 @app.get("/v1/edge/files/read")
-async def read_file_endpoint(path: str = Query(...)):
+async def read_file_endpoint(path: str = Query(...), session: Dict[str, Any] = Depends(require_session)):
     """Read file content under desk root."""
     res = fs_read(path)
     if not res.get("ok"):
@@ -162,7 +241,7 @@ async def read_file_endpoint(path: str = Query(...)):
     return res
 
 @app.post("/v1/edge/files/write")
-async def write_file_endpoint(req: WriteFileRequest):
+async def write_file_endpoint(req: WriteFileRequest, session: Dict[str, Any] = Depends(require_session)):
     """Write content to workspace file."""
     return fs_write(req.path, req.content)
 
@@ -175,7 +254,7 @@ async def browser_status():
     return browser_runtime.get_status()
 
 @app.post("/v1/browser/action")
-async def browser_action(req: BrowserActionRequest):
+async def browser_action(req: BrowserActionRequest, session: Dict[str, Any] = Depends(require_session)):
     """Execute navigation or interaction in headless Chromium on the board."""
     return await browser_runtime.execute_action(
         action=req.action,
@@ -202,12 +281,12 @@ async def list_jobs():
     return {"jobs": jobs_manager.list_jobs()}
 
 @app.post("/v1/jobs/enqueue")
-async def enqueue_job(req: EnqueueJobRequest):
+async def enqueue_job(req: EnqueueJobRequest, session: Dict[str, Any] = Depends(require_session)):
     """Enqueue a durable background agent or job."""
     return jobs_manager.enqueue_job(req.name, req.kind, req.details)
 
 @app.post("/v1/jobs/{job_id}/cancel")
-async def cancel_job(job_id: str):
+async def cancel_job(job_id: str, session: Dict[str, Any] = Depends(require_session)):
     """Stop a running edge daemon or task."""
     ok = jobs_manager.cancel_job(job_id)
     if not ok:
@@ -218,12 +297,12 @@ async def cancel_job(job_id: str):
 # Library & Memory Routes
 # -------------------------------------------------------------
 @app.get("/v1/memory")
-async def get_memory():
+async def get_memory(session: Dict[str, Any] = Depends(require_session)):
     """Retrieve persistent sovereign memory for the operator agent."""
     return memory_manager.get_memory()
 
 @app.post("/v1/memory")
-async def save_memory(req: SaveMemoryRequest):
+async def save_memory(req: SaveMemoryRequest, session: Dict[str, Any] = Depends(require_session)):
     """Save persistent instructions and operator preferences."""
     return memory_manager.save_memory(req.content)
 
@@ -241,7 +320,7 @@ async def list_models():
     return await near_ai_client.get_models()
 
 @app.post("/v1/near/derive")
-async def derive_address(req: DeriveAddressRequest):
+async def derive_address(req: DeriveAddressRequest, session: Dict[str, Any] = Depends(require_session)):
     """Derive Bitcoin, Ethereum, Solana, or Base address via NEAR Chain Signatures."""
     return chain_signatures.derive_address(
         chain=req.chain,
@@ -250,14 +329,56 @@ async def derive_address(req: DeriveAddressRequest):
     )
 
 @app.post("/v1/near/intents/quote")
-async def intent_quote(req: IntentQuoteRequest):
-    """Get swap quote from NEAR Intents 1Click solver network."""
-    return await near_intents.get_quote(
-        asset_in=req.asset_in,
-        asset_out=req.asset_out,
-        amount_in=req.amount_in,
-        slippage_tolerance_bps=req.slippage_bps
+async def intent_quote(req: IntentQuoteRequest, session: Dict[str, Any] = Depends(require_session)):
+    """Live swap quote from the NEAR Intents 1Click solver network."""
+    try:
+        return await near_intents.get_quote(
+            asset_in=req.asset_in,
+            asset_out=req.asset_out,
+            amount_in=req.amount_in,
+            slippage_tolerance_bps=req.slippage_bps
+        )
+    except IntentsError as exc:
+        # The solver network is the only source of prices: no simulated quote.
+        raise HTTPException(status_code=502, detail=str(exc))
+
+@app.post("/v1/near/intents/prepare")
+async def intent_prepare(req: IntentPrepareRequest, session: Dict[str, Any] = Depends(require_session)):
+    """Prepare a cross-chain swap intent and put it behind the operator gate."""
+    try:
+        intent = await near_intents.prepare_swap_intent(
+            asset_in=req.asset_in,
+            asset_out=req.asset_out,
+            amount_in=req.amount_in,
+            recipient_account=req.recipient or "",
+            slippage_tolerance_bps=req.slippage_bps
+        )
+    except IntentsError as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
+
+    approval = approval_manager.create_request(
+        action_type="intent_swap",
+        title=f"1Click swap: {intent['amount_in']} {intent['asset_in']} -> {intent['asset_out']}",
+        description=intent["description"],
+        payload={
+            "asset_in": intent["asset_in"],
+            "asset_out": intent["asset_out"],
+            "amount_in": intent["amount_in"],
+            "expected_out": intent["expected_out"],
+            "min_amount_out": intent["min_amount_out"],
+            "recipient": intent["recipient"],
+            "quote_id": intent["quote_id"],
+            "quote": intent["quote"],
+            "requested_by": session.get("sub")
+        },
+        risk_level="high"
     )
+    return {
+        "requires_approval": True,
+        "approval_id": approval.id,
+        "status": "pending_operator_approval",
+        "intent": intent
+    }
 
 @app.get("/v1/near/account")
 async def get_near_account():
@@ -265,7 +386,7 @@ async def get_near_account():
     return await near_onchain.get_account_status()
 
 @app.post("/v1/near/account/broadcast_test")
-async def broadcast_test():
+async def broadcast_test(session: Dict[str, Any] = Depends(require_owner)):
     """Broadcast an on-chain action or verify current testnet credentials."""
     return await near_onchain.broadcast_onchain_audit_action(
         action_title="Manual Operator On-Chain Ping",
@@ -298,7 +419,7 @@ async def get_agent_verifiable_credential():
     return agent_did.generate_signed_verifiable_credential()
 
 @app.post("/v1/near/agent/did/resolve")
-async def resolve_did(req: ResolveDIDRequest):
+async def resolve_did(req: ResolveDIDRequest, session: Dict[str, Any] = Depends(require_session)):
     """Resolve any did:near:<account> on-chain using NEAR RPC access keys."""
     return await agent_did.resolve_did_onchain(req.did_or_account)
 
@@ -321,38 +442,50 @@ async def submit_peer_task(req: SubmitPeerTaskRequest):
 # Chat & Approval Gates
 # -------------------------------------------------------------
 @app.post("/v1/chat")
-async def chat(req: ChatRequest):
+async def chat(
+    req: ChatRequest,
+    session: Dict[str, Any] = Depends(require_session),
+    authorization: Optional[str] = Header(default=None),
+):
     """Chat with Nova, the NearDesk Sovereign Operator."""
     return await chat_engine.process_message(
         messages=req.messages,
-        history=req.history
+        history=req.history,
+        model_tier=req.tier,
+        session_token=authorization.split(" ", 1)[1].strip() if authorization else None,
     )
 
 @app.get("/v1/approvals")
-async def list_pending_approvals():
+async def list_pending_approvals(session: Dict[str, Any] = Depends(require_session)):
     """List pending actions waiting for operator approval."""
     return approval_manager.get_pending()
 
 @app.post("/v1/approvals/{request_id}/resolve")
-async def resolve_approval(request_id: str, req: ResolveApprovalRequest):
+async def resolve_approval(
+    request_id: str,
+    req: ResolveApprovalRequest,
+    session: Dict[str, Any] = Depends(require_session),
+):
     """Approve or reject a high-risk operation (shell command, chain signature, transfer)."""
+    # The approver is the verified operator carried by the session,
+    # never a string the browser can choose.
     resolved = approval_manager.resolve(
         request_id=request_id,
         approved=req.approved,
-        resolved_by=req.resolved_by
+        resolved_by=session.get("sub") or req.resolved_by
     )
     if not resolved:
         raise HTTPException(status_code=404, detail="Approval request not found")
     return resolved
 
 @app.post("/v1/board/terminal")
-async def submit_terminal_command(req: TerminalCommandRequest):
+async def submit_terminal_command(req: TerminalCommandRequest, session: Dict[str, Any] = Depends(require_session)):
     """Submit a command to the terminal. Triggers an Approval Gate before executing."""
     approval = approval_manager.create_request(
         action_type="shell_execution",
         title=f"Terminal: {req.command[:35]}",
         description=f"Direct terminal execution requested: `{req.command}`",
-        payload={"command": req.command},
+        payload={"command": req.command, "requested_by": session.get("sub")},
         risk_level="high"
     )
     return {
@@ -366,8 +499,10 @@ async def submit_terminal_command(req: TerminalCommandRequest):
 # WebSocket Relay & Jetson Board Pairing Endpoints
 # -------------------------------------------------------------
 @app.websocket("/v1/agent/ws")
-async def agent_websocket(websocket: WebSocket, board_id: str = "jetson-orin-station-01"):
+async def agent_websocket(websocket: WebSocket, board_id: Optional[str] = None):
     """Bidirectional WebSocket connection for remote Jetson edge nodes."""
+    # A node that does not announce itself is this very board.
+    board_id = (board_id or identity.board_id()).strip()
     await board_ws_manager.register_board(board_id, websocket)
     try:
         while True:
@@ -399,14 +534,109 @@ async def discover_nodes():
 
 @app.post("/setup")
 @app.post("/v1/pair/claim")
-async def claim_board(req: ClaimBoardRequest):
-    """Claim and provision a physical Jetson board with the operator's NEAR DID."""
-    near_acc = req.near_account or settings.NEAR_ACCOUNT_ID or "01f72953344b853c9cf949217997e481bd04a1a33bea8e36060abf80e0118e7c"
+async def claim_board(req: ClaimBoardRequest, session: Dict[str, Any] = Depends(require_session)):
+    """
+    Claim and provision a physical Jetson board with the operator's NEAR DID.
+
+    Any verified operator may enroll a board that nobody owns yet (that is how
+    a new operator gets its first hardware). A board that already belongs to
+    another operator is never taken over.
+    """
+    current_owner = pairing_manager.find_board_owner(req.board_id)
+    operator = session.get("sub") or ""
+    if current_owner and current_owner != operator.lower():
+        raise HTTPException(
+            status_code=403,
+            detail=f"Board {req.board_id} is already registered by another operator.",
+        )
+    near_acc = operator or req.near_account or settings.NEAR_ACCOUNT_ID or "01f72953344b853c9cf949217997e481bd04a1a33bea8e36060abf80e0118e7c"
     return pairing_manager.claim_board(
         board_id=req.board_id,
         ip_address=req.ip_address,
         near_account=near_acc
     )
+
+@app.post("/v1/registry/proposal")
+async def registry_proposal(
+    req: RegistryProposalRequest, session: Dict[str, Any] = Depends(require_session)
+):
+    """
+    Prepare a hardware registration.
+
+    The station builds the declaration and signs it with its own key. The
+    operator still has to sign the very same bytes with the wallet: until then
+    this is a proposal, not a registration, and nothing is written on chain.
+    """
+    operator = session.get("sub") or ""
+    nonce = req.operator_nonce or os.urandom(32).hex()
+    proposal = registry_chain.build_proposal(
+        owner=operator,
+        board_id=req.board_id,
+        hardware_type=req.hardware_type,
+        endpoint=req.endpoint,
+        operator_nonce=nonce,
+    )
+    return proposal
+
+@app.post("/v1/registry/publish")
+async def registry_publish(
+    req: RegistryPublishRequest, session: Dict[str, Any] = Depends(require_session)
+):
+    """
+    Publish a hardware registration in the contract.
+
+    The station sends the transaction (so the chain proves which station
+    declared the board) and the contract checks the operator's NEP-413
+    signature before storing anything.
+    """
+    operator = session.get("sub") or ""
+    declaration = req.declaration or {}
+    if declaration.get("owner") != operator:
+        raise HTTPException(
+            status_code=403,
+            detail="The declaration does not belong to this operator.",
+        )
+
+    result = await registry_chain.publish_registration(
+        proposal={
+            "declaration": declaration,
+            "station_signature": req.station_signature,
+            "station_pubkey": req.station_pubkey,
+        },
+        operator_signature=req.operator_signature,
+        operator_pubkey=req.operator_pubkey,
+    )
+
+    if not result.get("ok"):
+        status = 401 if result.get("error") == "INVALID_SIGNATURE" else 502
+        raise HTTPException(status_code=status, detail=result.get("detail") or result.get("error"))
+
+    return result
+
+@app.get("/v1/fleet/registry")
+async def get_fleet_registry(session: Dict[str, Any] = Depends(require_session)):
+    """
+    The operator's hardware registry.
+
+    Empty registry = the operator has no boards yet: the desk is usable, but
+    there is no hardware to drive until one is paired. Live connections are
+    reported separately: a board being online is a device thread, not
+    ownership.
+    """
+    operator = session.get("sub") or ""
+    boards = pairing_manager.get_registry(operator)
+    connected = board_ws_manager.get_connected_boards()
+    connected_ids = {b.get("board_id") for b in connected}
+    for entry in boards:
+        entry["connected"] = entry.get("board_id") in connected_ids
+        entry["declaration_verified"] = pairing_manager.verify_declaration(entry)
+    return {
+        "operator": operator,
+        "role": session.get("role"),
+        "boards": boards,
+        "count": len(boards),
+        "connected_boards": connected,
+    }
 
 @app.get("/v1/agent/remote_nodes")
 async def list_remote_nodes():
@@ -428,26 +658,11 @@ class AuthVerifyRequest(BaseModel):
     signature: str
     nonce: str
     network: Optional[str] = "testnet"
-
-class SignChallengeRequest(BaseModel):
-    account_id: str
-    nonce: str
-
-@app.post("/v1/auth/sign_challenge")
-async def sign_challenge_endpoint(req: SignChallengeRequest):
-    """Sign an active challenge with the bound node key for operator authentication."""
-    from app.auth.near_auth import _ACTIVE_CHALLENGES
-    challenge_data = _ACTIVE_CHALLENGES.get(req.nonce)
-    if not challenge_data:
-        raise HTTPException(status_code=400, detail="Invalid or expired challenge nonce")
-    
-    sig_b64, pub_key_str = near_onchain.sign_message_bytes(challenge_data["message"].encode("utf-8"))
-    return {
-        "signature": sig_b64,
-        "public_key": pub_key_str,
-        "account_id": req.account_id,
-        "nonce": req.nonce
-    }
+    # NEP-413 material. When present, the signature is checked against
+    # sha256(message) || nonce || recipient first (what NEAR wallets produce);
+    # a raw Ed25519 signature over the message is still accepted.
+    sign_nonce: Optional[str] = None
+    recipient: Optional[str] = None
 
 @app.post("/v1/auth/challenge")
 async def create_auth_challenge(req: AuthChallengeRequest):
@@ -462,7 +677,9 @@ async def verify_auth_signature(req: AuthVerifyRequest):
         public_key=req.public_key,
         signature=req.signature,
         nonce=req.nonce,
-        network=req.network or "testnet"
+        network=req.network or "testnet",
+        sign_nonce=req.sign_nonce,
+        recipient=req.recipient
     )
     if not res.get("verified"):
         raise HTTPException(

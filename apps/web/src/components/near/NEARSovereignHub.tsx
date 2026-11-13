@@ -1,15 +1,16 @@
 "use client";
 
 import React, { useState } from "react";
-import { KeyRound, ShieldCheck, History, Coins, Fingerprint } from "lucide-react";
+import { KeyRound, ShieldCheck, History, Coins, Fingerprint, Wallet } from "lucide-react";
 import { ChainSignaturesCard } from "../ChainSignaturesCard";
 import { IntentSwapCard } from "../IntentSwapCard";
 import { AgentFencingCard } from "../AgentFencingCard";
 import { AuditTrailCard } from "../AuditTrailCard";
 import { AgentEconomyCard } from "../AgentEconomyCard";
 import { AgentDIDCard } from "../AgentDIDCard";
+import { AccountBudgetCard } from "./AccountBudgetCard";
 
-type NearSubTab = "chains" | "fencing" | "audit" | "revenue" | "did";
+type NearSubTab = "chains" | "fencing" | "audit" | "revenue" | "did" | "budget";
 
 export const NEARSovereignHub: React.FC = () => {
   const [tab, setTab] = useState<NearSubTab>("chains");
@@ -78,6 +79,18 @@ export const NEARSovereignHub: React.FC = () => {
             <Fingerprint className="w-3.5 h-3.5" />
             <span>W3C DID Identity</span>
           </button>
+
+          <button
+            onClick={() => setTab("budget")}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded transition-all ${
+              tab === "budget"
+                ? "bg-[#16191F] text-[#00EC97] font-semibold border border-[#232833]"
+                : "text-[#7E8492] hover:text-[#EDEDEF]"
+            }`}
+          >
+            <Wallet className="w-3.5 h-3.5" />
+            <span>AI Budget</span>
+          </button>
         </div>
 
         <span className="text-[10px] text-[#555C6E] uppercase tracking-wider">
@@ -116,6 +129,12 @@ export const NEARSovereignHub: React.FC = () => {
         {tab === "did" && (
           <div className="max-w-3xl">
             <AgentDIDCard />
+          </div>
+        )}
+
+        {tab === "budget" && (
+          <div className="max-w-xl">
+            <AccountBudgetCard />
           </div>
         )}
       </div>

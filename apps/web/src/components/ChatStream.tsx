@@ -3,7 +3,13 @@
 import React, { useState, useRef, useEffect } from "react";
 import { CornerDownLeft, ChevronDown, ChevronRight, Terminal, Sparkles } from "lucide-react";
 import { ChatMessage } from "../lib/types";
-import { sendChatMessage } from "../lib/api";
+import { sendChatMessage, ChatTier } from "../lib/api";
+
+const TIERS: Array<{ id: ChatTier; label: string; hint: string }> = [
+  { id: "light", label: "Light", hint: "Qwen3.8-27B: fast, cheap, tools" },
+  { id: "smart", label: "Smart", hint: "DeepSeek V4.1 Flash: reasoning, tools" },
+  { id: "heavy", label: "Heavy", hint: "Claude Sonnet 5.5: heavy tasks, tools" },
+];
 
 interface ChatStreamProps {
   onBudgetUpdate?: () => void;
@@ -34,6 +40,7 @@ export const ChatStream: React.FC<ChatStreamProps> = ({
   ]);
   const [input, setInput] = useState<string>("");
   const [loading, setLoading] = useState<boolean>(false);
+  const [tier, setTier] = useState<ChatTier>("light");
   const [expandedTools, setExpandedTools] = useState<Record<string, boolean>>({});
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
@@ -69,7 +76,7 @@ export const ChatStream: React.FC<ChatStreamProps> = ({
       { role: "user", content: text },
     ];
 
-    const response = await sendChatMessage(payload);
+    const response = await sendChatMessage(payload, tier);
 
     if (response && response.ok) {
       const assistantMsg: ChatMessage = {
@@ -189,6 +196,24 @@ export const ChatStream: React.FC<ChatStreamProps> = ({
 
       {/* Input Box */}
       <div className="p-3 bg-[#0B0D11] border-t border-[#181B22]">
+        <div className="flex items-center gap-1.5 mb-2" role="radiogroup" aria-label="Inference tier">
+          {TIERS.map((t) => (
+            <button
+              key={t.id}
+              role="radio"
+              aria-checked={tier === t.id}
+              title={t.hint}
+              onClick={() => setTier(t.id)}
+              className={`text-[10px] font-mono uppercase px-2 py-0.5 rounded border transition-colors ${
+                tier === t.id
+                  ? "text-black bg-[#00EC97] border-[#00EC97]"
+                  : "text-[#7E8492] bg-[#14161D] border-[#20242E] hover:text-[#EDEDEF]"
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
         <div className="relative flex items-center bg-[#101217] border border-[#1E222A] focus-within:border-[#00EC97]/50 rounded-lg p-2 transition-colors">
           <textarea
             value={input}

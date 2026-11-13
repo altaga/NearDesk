@@ -1,8 +1,11 @@
 import {
   TelemetryData,
   BudgetStatus,
+  AccountBudget,
+  AccountBudgetSummary,
   DerivedAddress,
   IntentQuote,
+  IntentPreparation,
   ApprovalRequest,
   KeyFencingStatus,
   AuditEntry,
@@ -11,6 +14,7 @@ import {
   NearAccountStatus,
   BoardPairingStatus,
   DiscoveredNode,
+  FleetRegistry,
   W3CDIDDocument,
   VerifiableCredential,
   FileListing,
@@ -24,12 +28,84 @@ import {
   VaultSecret,
   BrainItem,
 } from "./types";
+import { applyRefreshedSession } from "./wallet";
 
 const API_BASE = typeof window !== "undefined" ? "/v1" : (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/v1");
 
+/**
+ * The operator session token issued by the server after it verified the
+ * wallet signature. It is the only thing that authorizes a privileged call:
+ * the board/device state never plays that role.
+ */
+export function getSessionToken(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = localStorage.getItem("neardesk_wallet_session");
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed?.connected && parsed?.token ? parsed.token : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * fetch() with the signed operator session attached.
+ *
+ * The Next.js proxy at /v1/[...path] forwards every header, so the Bearer
+ * token reaches the API untouched.
+ */
+export async function authedFetch(input: string, init: RequestInit = {}): Promise<Response> {
+  const headers = new Headers(init.headers);
+  const token = getSessionToken();
+  if (token && !headers.has("Authorization")) {
+    headers.set("Authorization", `Bearer ${token}`);
+  }
+  return fetch(input, { ...init, headers });
+}
+
+export type SessionCheck =
+  | { status: "valid"; identity: { account_id?: string; role?: string; is_owner?: boolean; network?: string; expires_at?: number } }
+  | { status: "unauthorized" }
+  | { status: "offline" };
+
+/**
+ * Ask the server whether the stored session is still a valid operator session.
+ *
+ * Three outcomes, and they mean different things:
+ * - valid       -> the session is authentic and unexpired.
+ * - unauthorized-> the server explicitly rejected it (forged/expired): the
+ *                  operator must sign in again.
+ * - offline     -> the server could not be reached at all. The session is
+ *                  NOT invalidated: an unreachable server is not a rejection.
+ *
+ * The check runs against the desk web app first (it verifies the token with
+ * the same secret the sessions were signed with), and falls back to the board
+ * API for sessions the API itself issued. That way a dead relay to the edge
+ * node does not look like a broken login.
+ */
+export async function checkSession(): Promise<SessionCheck> {
+  try {
+    const res = await authedFetch("/v1/auth/wallet/session", { cache: "no-store" });
+    if (res.status === 401 || res.status === 403) return { status: "unauthorized" };
+    if (res.ok) return { status: "valid", identity: await res.json() };
+  } catch {
+    /* fall through to the board API */
+  }
+
+  try {
+    const res = await authedFetch("/v1/auth/session", { cache: "no-store" });
+    if (res.status === 401 || res.status === 403) return { status: "unauthorized" };
+    if (!res.ok) return { status: "offline" };
+    return { status: "valid", identity: await res.json() };
+  } catch {
+    return { status: "offline" };
+  }
+}
+
 export async function fetchTelemetry(): Promise<TelemetryData | null> {
   try {
-    const res = await fetch(`${API_BASE}/telemetry`, { cache: "no-store" });
+    const res = await authedFetch(`${API_BASE}/telemetry`, { cache: "no-store" });
     if (!res.ok) return null;
     return await res.json();
   } catch {
@@ -39,7 +115,7 @@ export async function fetchTelemetry(): Promise<TelemetryData | null> {
 
 export async function fetchBudget(): Promise<BudgetStatus | null> {
   try {
-    const res = await fetch(`${API_BASE}/budget`, { cache: "no-store" });
+    const res = await authedFetch(`${API_BASE}/budget`, { cache: "no-store" });
     if (!res.ok) return null;
     return await res.json();
   } catch {
@@ -47,9 +123,53 @@ export async function fetchBudget(): Promise<BudgetStatus | null> {
   }
 }
 
+export async function fetchMyBudget(): Promise<(AccountBudget & { unmetered?: boolean }) | null> {
+  try {
+    const res = await authedFetch(`${API_BASE}/budget/me`, { cache: "no-store" });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchAccountBudgets(): Promise<AccountBudgetSummary | null> {
+  try {
+    const res = await authedFetch(`${API_BASE}/budget/accounts`, { cache: "no-store" });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
+
+/** Owner only: set an account's AI credit (allocated_usd) or top it up (add_usd). */
+export async function setAccountBudget(
+  accountId: string,
+  change: { allocated_usd: number } | { add_usd: number },
+): Promise<{ ok: true; budget: AccountBudget } | { ok: false; error: string }> {
+  try {
+    const res = await authedFetch(
+      `${API_BASE}/budget/accounts/${encodeURIComponent(accountId.trim().toLowerCase())}`,
+      {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(change),
+      },
+    );
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      return { ok: false, error: body?.detail || `Could not update the budget (HTTP ${res.status}).` };
+    }
+    return { ok: true, budget: body };
+  } catch (e: any) {
+    return { ok: false, error: e?.message || "Failed to reach the NearDesk API" };
+  }
+}
+
 export async function deriveAddress(chain: string, derivationPath: string = "1"): Promise<DerivedAddress | null> {
   try {
-    const res = await fetch(`${API_BASE}/near/derive`, {
+    const res = await authedFetch(`${API_BASE}/near/derive`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ chain, derivation_path: derivationPath }),
@@ -61,15 +181,50 @@ export async function deriveAddress(chain: string, derivationPath: string = "1")
   }
 }
 
-export async function fetchIntentQuote(assetIn: string, assetOut: string, amountIn: string): Promise<IntentQuote | null> {
+export interface IntentQuoteResult {
+  quote: IntentQuote | null;
+  error: string | null;
+}
+
+export async function fetchIntentQuote(assetIn: string, assetOut: string, amountIn: string): Promise<IntentQuoteResult> {
   try {
-    const res = await fetch(`${API_BASE}/near/intents/quote`, {
+    const res = await authedFetch(`${API_BASE}/near/intents/quote`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ asset_in: assetIn, asset_out: assetOut, amount_in: amountIn }),
+    });
+    if (!res.ok) {
+      let detail = `The solver network answered HTTP ${res.status}.`;
+      try {
+        const body = await res.json();
+        if (body?.detail) detail = String(body.detail);
+      } catch {
+        // keep the generic message
+      }
+      return { quote: null, error: detail };
+    }
+    return { quote: (await res.json()) as IntentQuote, error: null };
+  } catch (err) {
+    return {
+      quote: null,
+      error: err instanceof Error ? err.message : "The quote request failed.",
+    };
+  }
+}
+
+export async function prepareIntentSwap(
+  assetIn: string,
+  assetOut: string,
+  amountIn: string
+): Promise<IntentPreparation | null> {
+  try {
+    const res = await authedFetch(`${API_BASE}/near/intents/prepare`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ asset_in: assetIn, asset_out: assetOut, amount_in: amountIn }),
     });
     if (!res.ok) return null;
-    return await res.json();
+    return (await res.json()) as IntentPreparation;
   } catch {
     return null;
   }
@@ -77,7 +232,7 @@ export async function fetchIntentQuote(assetIn: string, assetOut: string, amount
 
 export async function fetchApprovals(): Promise<ApprovalRequest[]> {
   try {
-    const res = await fetch(`${API_BASE}/approvals`, { cache: "no-store" });
+    const res = await authedFetch(`${API_BASE}/approvals`, { cache: "no-store" });
     if (!res.ok) return [];
     return await res.json();
   } catch {
@@ -87,7 +242,7 @@ export async function fetchApprovals(): Promise<ApprovalRequest[]> {
 
 export async function resolveApproval(requestId: string, approved: boolean): Promise<boolean> {
   try {
-    const res = await fetch(`${API_BASE}/approvals/${requestId}/resolve`, {
+    const res = await authedFetch(`${API_BASE}/approvals/${requestId}/resolve`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ approved, resolved_by: "operator" }),
@@ -100,7 +255,7 @@ export async function resolveApproval(requestId: string, approved: boolean): Pro
 
 export async function fetchFencing(): Promise<KeyFencingStatus | null> {
   try {
-    const res = await fetch(`${API_BASE}/near/fencing`, { cache: "no-store" });
+    const res = await authedFetch(`${API_BASE}/near/fencing`, { cache: "no-store" });
     if (!res.ok) return null;
     return await res.json();
   } catch {
@@ -110,7 +265,7 @@ export async function fetchFencing(): Promise<KeyFencingStatus | null> {
 
 export async function fetchAuditTrail(): Promise<AuditEntry[]> {
   try {
-    const res = await fetch(`${API_BASE}/near/audit`, { cache: "no-store" });
+    const res = await authedFetch(`${API_BASE}/near/audit`, { cache: "no-store" });
     if (!res.ok) return [];
     return await res.json();
   } catch {
@@ -120,7 +275,7 @@ export async function fetchAuditTrail(): Promise<AuditEntry[]> {
 
 export async function fetchAgentProfile(): Promise<AgentProfile | null> {
   try {
-    const res = await fetch(`${API_BASE}/near/agent/profile`, { cache: "no-store" });
+    const res = await authedFetch(`${API_BASE}/near/agent/profile`, { cache: "no-store" });
     if (!res.ok) return null;
     return await res.json();
   } catch {
@@ -130,7 +285,7 @@ export async function fetchAgentProfile(): Promise<AgentProfile | null> {
 
 export async function fetchAgentEconomy(): Promise<AgentEconomyMetrics | null> {
   try {
-    const res = await fetch(`${API_BASE}/near/agent/economy`, { cache: "no-store" });
+    const res = await authedFetch(`${API_BASE}/near/agent/economy`, { cache: "no-store" });
     if (!res.ok) return null;
     return await res.json();
   } catch {
@@ -140,7 +295,7 @@ export async function fetchAgentEconomy(): Promise<AgentEconomyMetrics | null> {
 
 export async function fetchOnChainAccount(): Promise<NearAccountStatus | null> {
   try {
-    const res = await fetch(`${API_BASE}/near/account`, { cache: "no-store" });
+    const res = await authedFetch(`${API_BASE}/near/account`, { cache: "no-store" });
     if (!res.ok) return null;
     return await res.json();
   } catch {
@@ -150,7 +305,41 @@ export async function fetchOnChainAccount(): Promise<NearAccountStatus | null> {
 
 export async function fetchPairingStatus(): Promise<BoardPairingStatus | null> {
   try {
-    const res = await fetch(`${API_BASE}/pair/status`, { cache: "no-store" });
+    const res = await authedFetch(`${API_BASE}/pair/status`, { cache: "no-store" });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The operator's hardware registry, read from the chain.
+ *
+ * The registry lives in a NEAR contract, so this call goes to the desk web
+ * app (a server function that queries a public RPC), not to the board API.
+ * The board may be asleep: the ownership of the hardware does not depend on it.
+ *
+ * An empty list means the operator has no boards registered yet. That is not
+ * an error: the desk still works, it simply has no hardware to drive. A chain
+ * that cannot be read is a different thing, and it is reported as such.
+ */
+export async function fetchFleetRegistry(): Promise<FleetRegistry | null> {
+  try {
+    const res = await authedFetch("/v1/registry", {
+      cache: "no-store",
+      signal: AbortSignal.timeout(10000),
+    });
+    if (res.status === 503) {
+      const body = await res.json().catch(() => null);
+      return {
+        operator: body?.operator || "",
+        boards: [],
+        count: 0,
+        chain_error: true,
+        detail: body?.detail || "The registry could not be read from the chain.",
+      };
+    }
     if (!res.ok) return null;
     return await res.json();
   } catch {
@@ -159,16 +348,14 @@ export async function fetchPairingStatus(): Promise<BoardPairingStatus | null> {
 }
 
 export const LOCAL_EMU_TARGETS = [
-  { url: "http://127.0.0.1:18101", label: "Docker Board Emulator 01 (Port 18101)", type: "docker_emu" },
-  { url: "http://127.0.0.1:18102", label: "Docker Board Emulator 02 (Port 18102)", type: "docker_emu" },
-  { url: "http://127.0.0.1:18103", label: "Docker Board Emulator 03 (Port 18103)", type: "docker_emu" },
+  { url: "http://127.0.0.1:8000", label: "Jetson Nano (Docker emulator)", type: "local_node" },
   { url: "http://192.168.55.1:8800", label: "Jetson USB Gadget Link", type: "usb_gadget" },
 ];
 
 export async function discoverNodes(): Promise<DiscoveredNode[]> {
   let backendNodes: DiscoveredNode[] = [];
   try {
-    const res = await fetch(`${API_BASE}/pair/discover`, { cache: "no-store" });
+    const res = await authedFetch(`${API_BASE}/pair/discover`, { cache: "no-store" });
     if (res.ok) {
       backendNodes = await res.json();
     }
@@ -197,7 +384,9 @@ export async function discoverNodes(): Promise<DiscoveredNode[]> {
               url: target.url,
               type: target.type,
               reachable: true,
-              detected_hardware: data.board_type || "NVIDIA Jetson Orin Nano (Emulated)",
+              // The board names itself; we do not guess a name for it.
+              detected_hardware: data.board_type || data.hardware || "Jetson board",
+              board_id: data.board_id || undefined,
               status: "online",
             } as DiscoveredNode;
           }
@@ -225,6 +414,113 @@ export async function discoverNodes(): Promise<DiscoveredNode[]> {
   return backendNodes;
 }
 
+// ---------------------------------------------------------------------------
+// Cloud link. Setup is the only local part: the wizard talks to the board at
+// its local address ONCE, to pair it. Afterwards every call goes through the
+// cloud (see app/v1/[...path]), never to the board's address.
+// ---------------------------------------------------------------------------
+
+export interface CloudLinkStatus {
+  state: "unpaired" | "pairing" | "offline" | "online";
+  linked: boolean;
+  device_id: string | null;
+  owner_account: string | null;
+  board_id: string;
+  code: string | null;
+  code_expires_in: number;
+  error: string | null;
+}
+
+export interface CloudDevice {
+  id: string;
+  name: string;
+  board_id: string | null;
+  hostname: string | null;
+  online: boolean;
+  last_seen: number | null;
+}
+
+async function boardJson(url: string, init?: RequestInit): Promise<{ ok: boolean; status: number; body: any }> {
+  const res = await fetch(url, { cache: "no-store", mode: "cors", ...init });
+  const body = await res.json().catch(() => ({}));
+  return { ok: res.ok, status: res.status, body };
+}
+
+/** Local setup call to the board's own address. */
+export async function getBoardCloudLink(stationUrl: string): Promise<CloudLinkStatus | null> {
+  try {
+    const res = await boardJson(`${stationUrl.replace(/\/$/, "")}/v1/setup/cloud`);
+    return res.ok ? (res.body as CloudLinkStatus) : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchCloudDevices(): Promise<CloudDevice[]> {
+  try {
+    const res = await authedFetch(`${API_BASE}/cloud/devices`, { cache: "no-store" });
+    if (!res.ok) return [];
+    return (await res.json()).devices || [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Pair a board to the signed-in account so it works from anywhere afterwards.
+ *
+ * One call does the whole ceremony: the board shows a code, the signed-in
+ * operator claims it, the board receives its device token and dials out. The
+ * operator only presses a button.
+ */
+export async function pairBoardToCloud(
+  stationUrl: string,
+  onProgress: (message: string) => void = () => {}
+): Promise<{ ok: true; status: CloudLinkStatus } | { ok: false; error: string }> {
+  const base = stationUrl.replace(/\/$/, "");
+  try {
+    onProgress("Checking the board...");
+    const before = await getBoardCloudLink(base);
+    if (!before) {
+      return { ok: false, error: "Could not reach the board on this network. Setup needs to be done next to the board." };
+    }
+    if (before.linked && before.state === "online") return { ok: true, status: before };
+
+    if (!before.linked) {
+      onProgress("Asking the board for a pairing code...");
+      const start = await boardJson(`${base}/v1/setup/cloud/pair`, { method: "POST" });
+      if (!start.ok || !start.body?.code) {
+        return { ok: false, error: start.body?.detail || "The board could not start pairing." };
+      }
+
+      onProgress("Linking the board to your account...");
+      const claim = await authedFetch(`${API_BASE}/cloud/pair/claim`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code: start.body.code }),
+      });
+      const claimed = await claim.json().catch(() => ({}));
+      if (!claim.ok) {
+        return { ok: false, error: claimed?.detail || claimed?.error?.message || "The cloud rejected the pairing code." };
+      }
+      // The account now owns a board: use the session that says so.
+      if (claimed.token) applyRefreshedSession(claimed.token, "operator_owner");
+    }
+
+    onProgress("Waiting for the board to connect to the cloud...");
+    const deadline = Date.now() + 45_000;
+    while (Date.now() < deadline) {
+      const status = await getBoardCloudLink(base);
+      if (status?.state === "online") return { ok: true, status };
+      if (status?.error) return { ok: false, error: status.error };
+      await new Promise((r) => setTimeout(r, 1500));
+    }
+    return { ok: false, error: "The board paired but has not connected to the cloud yet. Check its internet connection." };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Pairing failed." };
+  }
+}
+
 export async function claimBoard(boardId: string, ipAddress: string, nearAccount?: string): Promise<BoardPairingStatus | null> {
   // If claiming a local emulator directly, call the emulator's endpoint
   if (typeof window !== "undefined" && (ipAddress.includes("127.0.0.1") || ipAddress.includes("localhost"))) {
@@ -238,7 +534,7 @@ export async function claimBoard(boardId: string, ipAddress: string, nearAccount
       if (emuRes.ok) {
         const emuData = await emuRes.json();
         // Also inform the backend desk
-        fetch(`${API_BASE}/pair/claim`, {
+        authedFetch(`${API_BASE}/pair/claim`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ board_id: boardId, ip_address: ipAddress, near_account: nearAccount }),
@@ -251,7 +547,7 @@ export async function claimBoard(boardId: string, ipAddress: string, nearAccount
   }
 
   try {
-    const res = await fetch(`${API_BASE}/pair/claim`, {
+    const res = await authedFetch(`${API_BASE}/pair/claim`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ board_id: boardId, ip_address: ipAddress, near_account: nearAccount }),
@@ -265,7 +561,7 @@ export async function claimBoard(boardId: string, ipAddress: string, nearAccount
 
 export async function fetchDIDDocument(): Promise<W3CDIDDocument | null> {
   try {
-    const res = await fetch(`${API_BASE}/near/agent/did`, { cache: "no-store" });
+    const res = await authedFetch(`${API_BASE}/near/agent/did`, { cache: "no-store" });
     if (!res.ok) return null;
     return await res.json();
   } catch {
@@ -275,7 +571,7 @@ export async function fetchDIDDocument(): Promise<W3CDIDDocument | null> {
 
 export async function fetchVerifiableCredential(): Promise<VerifiableCredential | null> {
   try {
-    const res = await fetch(`${API_BASE}/near/agent/credential`, { cache: "no-store" });
+    const res = await authedFetch(`${API_BASE}/near/agent/credential`, { cache: "no-store" });
     if (!res.ok) return null;
     return await res.json();
   } catch {
@@ -285,7 +581,7 @@ export async function fetchVerifiableCredential(): Promise<VerifiableCredential 
 
 export async function resolveDIDOnChain(didOrAccount: string): Promise<any> {
   try {
-    const res = await fetch(`${API_BASE}/near/agent/did/resolve`, {
+    const res = await authedFetch(`${API_BASE}/near/agent/did/resolve`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ did_or_account: didOrAccount }),
@@ -297,12 +593,17 @@ export async function resolveDIDOnChain(didOrAccount: string): Promise<any> {
   }
 }
 
-export async function sendChatMessage(messages: Array<{ role: string; content: string }>): Promise<any> {
+export type ChatTier = "light" | "smart" | "heavy";
+
+export async function sendChatMessage(
+  messages: Array<{ role: string; content: string }>,
+  tier: ChatTier = "light",
+): Promise<any> {
   try {
-    const res = await fetch(`${API_BASE}/chat`, {
+    const res = await authedFetch(`${API_BASE}/chat`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ messages }),
+      body: JSON.stringify({ messages, tier }),
     });
     if (!res.ok) {
       const err = await res.json();
@@ -319,7 +620,7 @@ export async function sendChatMessage(messages: Array<{ role: string; content: s
 // -------------------------------------------------------------
 export async function fetchFiles(path: string = "."): Promise<FileListing | null> {
   try {
-    const res = await fetch(`${API_BASE}/edge/files?path=${encodeURIComponent(path)}`, { cache: "no-store" });
+    const res = await authedFetch(`${API_BASE}/edge/files?path=${encodeURIComponent(path)}`, { cache: "no-store" });
     if (!res.ok) return null;
     return await res.json();
   } catch {
@@ -329,7 +630,7 @@ export async function fetchFiles(path: string = "."): Promise<FileListing | null
 
 export async function fetchFileContent(path: string): Promise<FileContent | null> {
   try {
-    const res = await fetch(`${API_BASE}/edge/files/read?path=${encodeURIComponent(path)}`, { cache: "no-store" });
+    const res = await authedFetch(`${API_BASE}/edge/files/read?path=${encodeURIComponent(path)}`, { cache: "no-store" });
     if (!res.ok) return null;
     return await res.json();
   } catch {
@@ -339,7 +640,7 @@ export async function fetchFileContent(path: string): Promise<FileContent | null
 
 export async function saveFileContent(path: string, content: string): Promise<boolean> {
   try {
-    const res = await fetch(`${API_BASE}/edge/files/write`, {
+    const res = await authedFetch(`${API_BASE}/edge/files/write`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ path, content }),
@@ -355,7 +656,7 @@ export async function saveFileContent(path: string, content: string): Promise<bo
 // -------------------------------------------------------------
 export async function fetchBoardInfo(): Promise<BoardInfoDetail | null> {
   try {
-    const res = await fetch(`${API_BASE}/board/info`, { cache: "no-store" });
+    const res = await authedFetch(`${API_BASE}/board/info`, { cache: "no-store" });
     if (!res.ok) return null;
     return await res.json();
   } catch {
@@ -365,7 +666,7 @@ export async function fetchBoardInfo(): Promise<BoardInfoDetail | null> {
 
 export async function fetchBoardHealth(): Promise<BoardHealthDetail | null> {
   try {
-    const res = await fetch(`${API_BASE}/board/health`, { cache: "no-store" });
+    const res = await authedFetch(`${API_BASE}/board/health`, { cache: "no-store" });
     if (!res.ok) return null;
     return await res.json();
   } catch {
@@ -375,7 +676,7 @@ export async function fetchBoardHealth(): Promise<BoardHealthDetail | null> {
 
 export async function fetchBoardProcesses(): Promise<ProcessItem[]> {
   try {
-    const res = await fetch(`${API_BASE}/board/processes`, { cache: "no-store" });
+    const res = await authedFetch(`${API_BASE}/board/processes`, { cache: "no-store" });
     if (!res.ok) return [];
     return await res.json();
   } catch {
@@ -388,7 +689,7 @@ export async function fetchBoardProcesses(): Promise<ProcessItem[]> {
 // -------------------------------------------------------------
 export async function fetchBrowserStatus(): Promise<BrowserStatus | null> {
   try {
-    const res = await fetch(`${API_BASE}/browser/status`, { cache: "no-store" });
+    const res = await authedFetch(`${API_BASE}/browser/status`, { cache: "no-store" });
     if (!res.ok) return null;
     return await res.json();
   } catch {
@@ -398,7 +699,7 @@ export async function fetchBrowserStatus(): Promise<BrowserStatus | null> {
 
 export async function performBrowserAction(action: string, url?: string): Promise<any> {
   try {
-    const res = await fetch(`${API_BASE}/browser/action`, {
+    const res = await authedFetch(`${API_BASE}/browser/action`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action, url }),
@@ -415,7 +716,7 @@ export async function performBrowserAction(action: string, url?: string): Promis
 // -------------------------------------------------------------
 export async function fetchJobs(): Promise<JobItem[]> {
   try {
-    const res = await fetch(`${API_BASE}/jobs`, { cache: "no-store" });
+    const res = await authedFetch(`${API_BASE}/jobs`, { cache: "no-store" });
     if (!res.ok) return [];
     const data = await res.json();
     return data.jobs || [];
@@ -426,7 +727,7 @@ export async function fetchJobs(): Promise<JobItem[]> {
 
 export async function cancelJob(jobId: string): Promise<boolean> {
   try {
-    const res = await fetch(`${API_BASE}/jobs/${jobId}/cancel`, { method: "POST" });
+    const res = await authedFetch(`${API_BASE}/jobs/${jobId}/cancel`, { method: "POST" });
     return res.ok;
   } catch {
     return false;
@@ -438,7 +739,7 @@ export async function cancelJob(jobId: string): Promise<boolean> {
 // -------------------------------------------------------------
 export async function fetchMemory(): Promise<MemoryDoc | null> {
   try {
-    const res = await fetch(`${API_BASE}/memory`, { cache: "no-store" });
+    const res = await authedFetch(`${API_BASE}/memory`, { cache: "no-store" });
     if (!res.ok) return null;
     return await res.json();
   } catch {
@@ -448,7 +749,7 @@ export async function fetchMemory(): Promise<MemoryDoc | null> {
 
 export async function saveMemory(content: string): Promise<boolean> {
   try {
-    const res = await fetch(`${API_BASE}/memory`, {
+    const res = await authedFetch(`${API_BASE}/memory`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ content }),
@@ -465,7 +766,7 @@ export async function saveMemory(content: string): Promise<boolean> {
 // -------------------------------------------------------------
 export async function fetchVaultSecrets(): Promise<VaultSecret[]> {
   try {
-    const res = await fetch(`${API_BASE}/vault`, { cache: "no-store" });
+    const res = await authedFetch(`${API_BASE}/vault`, { cache: "no-store" });
     if (!res.ok) return [];
     return await res.json();
   } catch {
@@ -475,7 +776,7 @@ export async function fetchVaultSecrets(): Promise<VaultSecret[]> {
 
 export async function createVaultSecret(name: string, value: string): Promise<boolean> {
   try {
-    const res = await fetch(`${API_BASE}/vault`, {
+    const res = await authedFetch(`${API_BASE}/vault`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name, value }),
@@ -488,7 +789,7 @@ export async function createVaultSecret(name: string, value: string): Promise<bo
 
 export async function deleteVaultSecret(name: string): Promise<boolean> {
   try {
-    const res = await fetch(`${API_BASE}/vault/${encodeURIComponent(name)}`, {
+    const res = await authedFetch(`${API_BASE}/vault/${encodeURIComponent(name)}`, {
       method: "DELETE",
     });
     return res.ok;
@@ -502,7 +803,7 @@ export async function deleteVaultSecret(name: string): Promise<boolean> {
 // -------------------------------------------------------------
 export async function fetchBrains(): Promise<BrainItem[]> {
   try {
-    const res = await fetch(`${API_BASE}/brains`, { cache: "no-store" });
+    const res = await authedFetch(`${API_BASE}/brains`, { cache: "no-store" });
     if (!res.ok) return [];
     return await res.json();
   } catch {
@@ -512,7 +813,7 @@ export async function fetchBrains(): Promise<BrainItem[]> {
 
 export async function createBrain(name: string, angle: string, method: string): Promise<BrainItem | null> {
   try {
-    const res = await fetch(`${API_BASE}/brains`, {
+    const res = await authedFetch(`${API_BASE}/brains`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name, angle, method }),
@@ -526,7 +827,7 @@ export async function createBrain(name: string, angle: string, method: string): 
 
 export async function deleteBrain(name: string): Promise<boolean> {
   try {
-    const res = await fetch(`${API_BASE}/brains/${encodeURIComponent(name)}`, {
+    const res = await authedFetch(`${API_BASE}/brains/${encodeURIComponent(name)}`, {
       method: "DELETE",
     });
     return res.ok;
