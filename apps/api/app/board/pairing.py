@@ -222,6 +222,15 @@ class BoardPairingManager:
 
         return discovered
 
+    def release_ownership(self) -> None:
+        """Back to the factory state: no owner, no operators. Used when the board is unlinked."""
+        try:
+            PAIRING_FILE.unlink()
+        except FileNotFoundError:
+            pass
+        self._ensure_pairing_file()
+        logger.info("BOARD RELEASED: ownership cleared, the board is unassigned again")
+
     def claim_board(
         self,
         board_id: str,

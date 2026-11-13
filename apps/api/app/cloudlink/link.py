@@ -151,6 +151,7 @@ class CloudLink:
     async def unlink(self) -> None:
         """Forget this board's cloud identity."""
         store.clear()
+        pairing_manager.release_ownership()
         self.state = "unpaired"
         self.code = None
         if self._ws is not None:
@@ -182,6 +183,7 @@ class CloudLink:
                     # forget the identity so the board can be set up again.
                     logger.warning("the cloud rejected this board's token: unlinking")
                     store.clear()
+                    pairing_manager.release_ownership()
                 else:
                     logger.warning("relay connection refused: HTTP %s", exc.response.status_code)
             except Exception as exc:  # noqa: BLE001 - the board must keep dialing

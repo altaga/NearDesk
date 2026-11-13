@@ -109,4 +109,7 @@ check("after unpairing the cloud can no longer reach it", r.status === 404);
 r = await call(BOARD, "DELETE", "/v1/setup/cloud", ownerToken);
 check("owner resets the board locally", r.status === 200 && r.data.state === "unpaired", r.data.state);
 
+r = await call(BOARD, "GET", "/v1/pair/status");
+check("the board has no owner left after unlinking (factory state)", r.data.near_owner === "" && r.data.paired === false, r.data.near_owner || "unowned");
+
 process.exit(failed ? 1 : 0);
