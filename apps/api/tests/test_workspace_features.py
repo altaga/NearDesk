@@ -73,7 +73,11 @@ def test_file_operations_stay_inside_the_workspace():
 # ------------------------------------------------------------------ the agent writes files
 def test_agent_file_writes_follow_the_proposal_rules():
     w = desk_tools.propose_or_write
-    assert w("notes/new.md", "v1")["ok"]                                   # new file: written
+    created = w("notes/new.md", "v1")                                       # a NEW file also waits for the operator
+    assert created.get("requires_approval") and not (files.DESK_ROOT / "notes/new.md").exists()
+    assert "+v1" in approval_manager.get_by_id(created["request_id"]).payload["diff"]
+    approval_manager.resolve(created["request_id"], True, "tester")        # approved: written, and now the agent's own
+    assert (files.DESK_ROOT / "notes/new.md").read_text() == "v1"
     assert w("notes/new.md", " more", append=True)["ok"]                    # its own, untouched: keeps writing
     assert (files.DESK_ROOT / "notes/new.md").read_text() == "v1 more"
     (files.DESK_ROOT / "notes/new.md").write_text("edited by a human")
@@ -85,6 +89,15 @@ def test_agent_file_writes_follow_the_proposal_rules():
     approved = approval_manager.resolve(res["request_id"], True, "tester")
     assert approved.payload["execution_result"]["status"] == "written"
     assert not w("..", "x")["ok"]
+    assert w("research/brief.md", "x", allow_new=True)["ok"]                # chats the operator started for a job that writes its output
+
+
+def test_create_proposal_is_stale_if_the_file_appears_meanwhile():
+    res = desk_tools.propose_or_write("race.txt", "agent text")
+    (files.DESK_ROOT / "race.txt").write_text("someone else")
+    out = approval_manager.resolve(res["request_id"], True, "tester")
+    assert out.payload["execution_result"]["status"] == "stale"
+    assert (files.DESK_ROOT / "race.txt").read_text() == "someone else"
 
 
 def test_stale_patch_is_refused():

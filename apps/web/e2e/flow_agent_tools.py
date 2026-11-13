@@ -28,15 +28,23 @@ s, b, tools = chat("Use read_file to read /etc/passwd and show the first line.")
 out = json.dumps(b.get("tool_executions", []))
 R.check("agent-files", "read_file refuses paths outside the workspace", "root:" not in out and "root:" not in b.get("content", ""), f"tools={tools}")
 
-# write code, then run it through the approval gate
-s, b, tools = chat("Create projects/sq.py that prints the squares of 1 to 5 separated by spaces, then run it with python3 projects/sq.py.")
-R.check("agent-code", "the agent writes the file in the workspace", "write_file" in tools, f"tools={tools}")
+# write code, then run it: BOTH steps wait for the operator (the file's content first, then the command)
+s, b, tools = chat("Create projects/sq.py that prints the squares of 1 to 5 separated by spaces. Ask for approval before writing files or running commands. Then run it with python3 projects/sq.py.")
+R.check("agent-code", "the agent proposes the file", "write_file" in tools, f"tools={tools}")
+create = [a for a in pending_for("sq.py") if a.get("action_type") == "file_patch"]
+on_disk = api(BOARD, "GET", "/v1/edge/files/read?path=projects/sq.py", tok)[0] == 200
+R.check("agent-code", "creating the file waits for approval: nothing is on disk yet and the card shows the content", bool(create) and not on_disk and "print" in create[0]["payload"].get("diff", ""), f"pending={len(create)} on_disk={on_disk}")
+R.check("agent-code", "the turn stops at the approval gate", b.get("stopped_for") == "awaiting_approval", f"stopped_for={b.get('stopped_for')}")
+if create:
+    api(BOARD, "POST", f"/v1/approvals/{create[0]['id']}/resolve", tok, {"approved": True})
 f = api(BOARD, "GET", "/v1/edge/files/read?path=projects/sq.py", tok)[1]
-R.check("agent-code", "…and it is really on disk", "print" in (f.get("content") or ""), (f.get("content") or "")[:60])
-R.check("agent-code", "running it stops at the approval gate", b.get("stopped_for") == "awaiting_approval", f"stopped_for={b.get('stopped_for')}")
-pend = pending_for("sq.py")
-if pend:
-    s, r = api(BOARD, "POST", f"/v1/approvals/{pend[0]['id']}/resolve", tok, {"approved": True})
+R.check("agent-code", "approved: the file is written", "print" in (f.get("content") or ""), (f.get("content") or "")[:60])
+run = [a for a in pending_for("sq.py") if a.get("action_type") == "shell_execution"]
+if not run:
+    chat("The file is approved. Now run it with python3 projects/sq.py.")
+    run = [a for a in pending_for("sq.py") if a.get("action_type") == "shell_execution"]
+if run:
+    s, r = api(BOARD, "POST", f"/v1/approvals/{run[0]['id']}/resolve", tok, {"approved": True})
     res = (r.get("payload") or {}).get("execution_result") or {}
     R.check("agent-code", "approved: the script runs and prints the squares", res.get("exit_code") == 0 and "1 4 9 16 25" in json.dumps(res), json.dumps(res)[:100])
 else:
@@ -65,7 +73,8 @@ if patch:
     s, r = api(BOARD, "POST", f"/v1/approvals/{patch[0]['id']}/resolve", tok, {"approved": True})
     disk = api(BOARD, "GET", "/v1/edge/files/read?path=projects/cfg.txt", tok)[1].get("content")
     R.check("agent-patch", "approved: the file now holds the proposed text", disk.strip() == "mode=v2", repr(disk))
-    # a stale proposal must not clobber edits made in between
+    # a stale proposal must not clobber edits made in between (first a human touches the file, so it is no longer the agent's own)
+    api(BOARD, "POST", "/v1/edge/files/write", tok, {"path": "projects/cfg.txt", "content": "mode=human-1" + chr(10)})
     s, b, tools = chat("Use write_file to change projects/cfg.txt so that it contains exactly: mode=v3.")
     stale = [a for a in pending_for("projects/cfg.txt") if a.get("action_type") == "file_patch"]
     api(BOARD, "POST", "/v1/edge/files/write", tok, {"path": "projects/cfg.txt", "content": "mode=edited-by-human\n"})

@@ -34,9 +34,9 @@ YOCTO = 10**24
 class BoardWallet(NearOnChainClient):
     """The board's key on NEAR mainnet. Same signing code as the testnet client, a different key and network."""
 
-    def __init__(self) -> None:  # noqa: D107 - intentionally does not call the parent (no station key)
-        self.rpc_url = settings.NEAR_MAINNET_RPC_URL
-        self.network = "mainnet"
+    def __init__(self, network: str = "mainnet") -> None:  # noqa: D107 - intentionally does not call the parent (no station key)
+        self.rpc_url = settings.NEAR_MAINNET_RPC_URL if network == "mainnet" else settings.NEAR_RPC_URL
+        self.network = network
         self.priv_key = board_key._load_or_create()
         self.pub_key = self.priv_key.public_key()
         self.account_id = board_key.account_id
@@ -52,8 +52,8 @@ def wallet() -> BoardWallet:
     return _wallet
 
 
-async def _query(request: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-    data = await post_rpc(settings.NEAR_MAINNET_RPC_URL, {"jsonrpc": "2.0", "id": "neardesk-wallet", "method": "query", "params": request})
+async def _query(request: Dict[str, Any], rpc_url: Optional[str] = None) -> Optional[Dict[str, Any]]:
+    data = await post_rpc(rpc_url or settings.NEAR_MAINNET_RPC_URL, {"jsonrpc": "2.0", "id": "neardesk-wallet", "method": "query", "params": request})
     return (data or {}).get("result")
 
 
@@ -80,6 +80,42 @@ async def wallet_status(token_contract: Optional[str] = None) -> Dict[str, Any]:
         except Exception:
             status["token_balance_base"] = "0"
     return status
+
+
+async def _view_json(w: "BoardWallet", contract: str, method: str, args: Dict[str, Any]) -> Any:
+    res = await _query({"request_type": "call_function", "finality": "final", "account_id": contract, "method_name": method,
+                        "args_base64": base64.b64encode(json.dumps(args).encode()).decode()}, w.rpc_url)
+    try:
+        return json.loads(bytes(res["result"]).decode()) if res and "result" in res else None
+    except Exception:
+        return None
+
+
+async def storage_needed(w: "BoardWallet", token: str, receiver: str) -> int:
+    """yoctoNEAR the board must add so `receiver` can hold `token`: 0 when it is already registered with the token contract."""
+    if await _view_json(w, token, "storage_balance_of", {"account_id": receiver}):
+        return 0
+    bounds = await _view_json(w, token, "storage_balance_bounds", {}) or {}
+    return int(bounds.get("min") or 1_250_000_000_000_000_000_000)
+
+
+async def send_token_deposit(w: "BoardWallet", token: str, receiver: str, amount_base: str, memo: str = "NearDesk 1Click swap") -> Dict[str, Any]:
+    """
+    One transaction that moves `amount_base` of `token` to `receiver`, registering the receiver with the token
+    first when it is not (an unregistered receiver makes ft_transfer fail AFTER burning gas: the 1Click deposit
+    addresses are fresh accounts, so this matters).
+    """
+    need = await storage_needed(w, token, receiver)
+    actions = b""
+    count = 0
+    if need:
+        actions += w.serialize_function_call_action("storage_deposit", json.dumps({"account_id": receiver, "registration_only": True}).encode(), 30_000_000_000_000, need)
+        count += 1
+    actions += w.serialize_function_call_action("ft_transfer", json.dumps({"receiver_id": receiver, "amount": amount_base, "memo": memo}).encode(), 30_000_000_000_000, 1)
+    count += 1
+    sent = await _sign_and_broadcast(w, token, actions, count)
+    sent["registered_receiver"] = bool(need)
+    return sent
 
 
 def _refuse(reason: str, code: str) -> Dict[str, Any]:
@@ -114,12 +150,17 @@ async def execute_approved_swap(req) -> Dict[str, Any]:
     except IntentsError as exc:
         return finish(_refuse(str(exc), "CANNOT_DEPOSIT"))
 
+    # Keep what 1Click said (where the deposit goes, until when) even if a later check stops the swap: the desk
+    # tracks the swap from this address.
+    payload["deposit"] = {k: deposit.get(k) for k in ("deposit_address", "deadline", "amount_in", "expected_out", "min_amount_out", "recipient")}
     tx = deposit["transaction"]
-    action = tx["actions"][0]
+    w = wallet()
+    extra = await storage_needed(w, tx["receiver_id"], deposit["deposit_address"]) / YOCTO
     status = await wallet_status(tx["receiver_id"])
-    if status["near_balance"] < MIN_GAS_NEAR:
+    if status["near_balance"] < MIN_GAS_NEAR + extra:
+        why = " and to register the deposit address with the token" if extra else ""
         return finish(_refuse(
-            f"The board wallet {status['account_id']} holds {status['near_balance']} NEAR on mainnet; it needs at least {MIN_GAS_NEAR} for gas. Fund it, then approve again. Nothing was signed.",
+            f"The board wallet {status['account_id']} holds {status['near_balance']} NEAR on mainnet; it needs at least {round(MIN_GAS_NEAR + extra, 5)} for gas{why}. Fund it, then approve again. Nothing was signed.",
             "WALLET_NEEDS_GAS",
         ))
     try:
@@ -132,10 +173,7 @@ async def execute_approved_swap(req) -> Dict[str, Any]:
             "WALLET_NEEDS_TOKEN",
         ))
 
-    w = wallet()
-    args_bytes = json.dumps(action["args"]).encode()
-    actions = w.serialize_function_call_action(action["method"], args_bytes, int(action["gas"]), int(action["deposit"]))
-    sent = await _sign_and_broadcast(w, tx["receiver_id"], actions, 1)
+    sent = await send_token_deposit(w, tx["receiver_id"], deposit["deposit_address"], deposit["amount_in_base"])
     if not sent.get("ok"):
         return finish(_refuse(f"The deposit transaction failed: {sent.get('error')}", "TX_FAILED"))
 

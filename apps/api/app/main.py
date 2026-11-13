@@ -471,6 +471,42 @@ async def intent_prepare(req: IntentPrepareRequest, session: Dict[str, Any] = De
     except IntentsError as exc:
         raise HTTPException(status_code=502, detail=str(exc))
 
+
+def _swap_row(req) -> Dict[str, Any]:
+    p = req.payload or {}
+    result = p.get("execution_result") or {}
+    deposit = p.get("deposit") or {}
+    return {
+        "id": req.id, "title": req.title, "approval": req.status, "created_at": req.created_at, "resolved_at": req.resolved_at,
+        "asset_in": p.get("asset_in"), "asset_out": p.get("asset_out"), "amount_in": p.get("amount_in"),
+        "expected_out": deposit.get("expected_out") or p.get("expected_out"), "min_out": deposit.get("min_amount_out") or p.get("min_amount_out"),
+        "recipient": deposit.get("recipient") or p.get("recipient"),
+        "execution": {k: result.get(k) for k in ("status", "code", "output", "tx_hash", "explorer_url", "notice")},
+        "deposit_address": deposit.get("deposit_address") or result.get("deposit_address"),
+    }
+
+@app.get("/v1/near/intents/swaps")
+async def intent_swaps(session: Dict[str, Any] = Depends(require_session)):
+    """The swaps this board was asked to do, newest first, with how far each got."""
+    rows = [_swap_row(r) for r in approval_manager._requests.values() if r.action_type == "intent_swap"]
+    return {"swaps": sorted(rows, key=lambda r: r["created_at"], reverse=True)[:20]}
+
+@app.get("/v1/near/intents/swaps/{approval_id}/status")
+async def intent_swap_status(approval_id: str, session: Dict[str, Any] = Depends(require_session)):
+    """Where the solver network says this swap is (1Click status of its deposit address)."""
+    req = approval_manager.get_by_id(approval_id)
+    if not req or req.action_type != "intent_swap":
+        raise HTTPException(status_code=404, detail="Swap not found")
+    row = _swap_row(req)
+    if not row["deposit_address"]:
+        return {**row, "settlement": None, "note": "No deposit address yet: the swap has not been approved and funded."}
+    try:
+        live = await near_intents.status(row["deposit_address"])
+    except IntentsError as exc:
+        return {**row, "settlement": None, "note": f"1Click could not be read: {exc}"}
+    details = live.get("swapDetails") or {}
+    return {**row, "settlement": {"status": live.get("status"), "updated_at": live.get("updatedAt"), "amount_out": details.get("amountOutFormatted"), "destination_tx": [t.get("hash") for t in (details.get("destinationChainTxHashes") or [])]}}
+
 @app.get("/v1/near/account")
 async def get_near_account():
     """Live on-chain account status (balance, implicit account, funding help)."""
@@ -707,6 +743,8 @@ async def start_research(req: ResearchRequest, session: Dict[str, Any] = Depends
     if not topic:
         raise HTTPException(status_code=422, detail="Give a topic")
     sess = chat_sessions.create(session.get("sub"), f"Research: {topic[:50]}")
+    from app.chat.desk_tools import allow_new_files
+    allow_new_files(sess["id"])
     prompt = (
         f"Research this topic and write a brief: {topic}. "
         "Budget: at most 4 web_search calls and 4 browser_open calls in total, then WRITE. "

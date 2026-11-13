@@ -41,10 +41,20 @@ def _remember(path: str, text: str) -> None:
         pass
 
 
-def propose_or_write(path: str, content: str, reason: str = "", append: bool = False) -> Dict[str, Any]:
+_AUTO_WRITE_SESSIONS: set = set()
+
+
+def allow_new_files(session_id: str) -> None:
+    """A chat the operator started for a job that writes its own output (research) may create files without asking."""
+    _AUTO_WRITE_SESSIONS.add(session_id)
+
+
+def propose_or_write(path: str, content: str, reason: str = "", append: bool = False, allow_new: bool = False) -> Dict[str, Any]:
     """
-    New file: write it. A file the agent wrote itself and nobody has touched since: keep writing it (so it can
-    build a long document in parts). Any other existing file: park a diff behind the operator gate.
+    Every change to the workspace waits for the operator: a NEW file shows its content, an existing file shows a
+    diff, and nothing is written until it is approved. Two exceptions: a file the agent already created and
+    nobody has touched since (it can keep building it), and chats the operator started for a job that writes its
+    own output (research).
     """
     import difflib
     from app.edge.files import resolve_path, DESK_ROOT
@@ -52,10 +62,20 @@ def propose_or_write(path: str, content: str, reason: str = "", append: bool = F
     if target == DESK_ROOT or target.is_dir():
         return {"ok": False, "error": "That is not a file path inside the workspace."}
     if not target.exists():
-        res = fs_write(path, content)
-        if res.get("ok"):
-            _remember(path, content)
-        return res
+        if allow_new:
+            res = fs_write(path, content)
+            if res.get("ok"):
+                _remember(path, content)
+            return res
+        diff = "".join(difflib.unified_diff([], content.splitlines(True), "/dev/null", f"b/{path}", n=3))
+        req = approval_manager.create_request(
+            action_type="file_patch",
+            title=f"Create {path}",
+            description=reason or f"The agent wants to create {path}.",
+            payload={"path": path, "old": None, "new": content, "diff": diff[:30_000]},
+            risk_level="medium",
+        )
+        return {"requires_approval": True, "request_id": req.id, "status": "pending_operator_approval", "path": path, "diff_preview": diff[:1500]}
     try:
         old = target.read_text(encoding="utf-8")
     except Exception as exc:
@@ -256,7 +276,7 @@ def _fn(name, description, properties=None, required=None):
 TOOL_DEFINITIONS += [
     _fn("list_files", "List a directory inside the board workspace (relative path, default '.').",
         {"path": {"type": "string", "description": "Relative directory"}}),
-    _fn("write_file", "Create a text file in the board workspace, or propose a change to an existing one (relative path). A NEW file is written at once. Changing an EXISTING file only creates a proposal with a diff that the operator must approve. Use it for code, scripts and notes; run them afterwards with execute_command.",
+    _fn("write_file", "Create a text file in the board workspace, or propose a change to an existing one (relative path). Creating a NEW file and changing an EXISTING one both create a proposal (the content or a diff) that the operator must approve first. Use it for code, scripts and notes; run them afterwards with execute_command.",
         {"path": {"type": "string", "description": "Relative file path"}, "content": {"type": "string", "description": "Full new file content"}, "reason": {"type": "string", "description": "One line: why this change"}, "append": {"type": "boolean", "description": "Append content to the file instead of replacing it. Use it to write a long file in several short parts."}},
         ["path", "content"]),
     _fn("browser_open", "Open a URL in the board's headless Chromium and return the page title and text excerpt.",
@@ -318,7 +338,7 @@ async def dispatch_tool(name: str, arguments: Dict[str, Any], session_token: Opt
         return fs_list(arguments.get("path", "."))
 
     elif name == "write_file":
-        return propose_or_write(arguments.get("path", ""), arguments.get("content", ""), str(arguments.get("reason", "")), bool(arguments.get("append")))
+        return propose_or_write(arguments.get("path", ""), arguments.get("content", ""), str(arguments.get("reason", "")), bool(arguments.get("append")), session_id in _AUTO_WRITE_SESSIONS)
 
     elif name == "browser_open":
         url = str(arguments.get("url", ""))

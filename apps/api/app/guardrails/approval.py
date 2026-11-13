@@ -140,6 +140,9 @@ class ApprovalManager:
                     }
                 else:
                     written = fs_write(path, req.payload.get("new", ""))
+                    if written.get("ok"):
+                        from app.chat.desk_tools import _remember
+                        _remember(path, req.payload.get("new", ""))  # the agent may keep building a file the operator accepted
                     req.payload["execution_result"] = {
                         "status": "written" if written.get("ok") else "failed",
                         "ok": bool(written.get("ok")),

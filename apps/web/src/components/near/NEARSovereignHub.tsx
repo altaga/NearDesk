@@ -10,6 +10,8 @@ import { AgentEconomyCard } from "../AgentEconomyCard";
 import { AgentDIDCard } from "../AgentDIDCard";
 import { AccountBudgetCard } from "./AccountBudgetCard";
 import { BoardWalletCard } from "./BoardWalletCard";
+import { TeeCard } from "./TeeCard";
+import { SwapTracker } from "./SwapTracker";
 
 type NearSubTab = "wallet" | "chains" | "fencing" | "audit" | "revenue" | "did" | "budget";
 
@@ -114,9 +116,12 @@ export const NEARSovereignHub: React.FC = () => {
       {/* Tab Panels */}
       <div className="flex-1 overflow-y-auto pr-0.5 min-h-0">
         {tab === "chains" && (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <ChainSignaturesCard />
-            <IntentSwapCard />
+          <div className="flex flex-col gap-3">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <ChainSignaturesCard />
+              <IntentSwapCard />
+            </div>
+            <SwapTracker />
           </div>
         )}
 
@@ -152,8 +157,9 @@ export const NEARSovereignHub: React.FC = () => {
         )}
 
         {tab === "budget" && (
-          <div className="max-w-xl">
+          <div className="max-w-xl flex flex-col gap-3">
             <AccountBudgetCard />
+            <TeeCard />
           </div>
         )}
       </div>
