@@ -178,13 +178,17 @@ TOOL_DEFINITIONS += [
         {"asset_in": {"type": "string"}, "asset_out": {"type": "string"}, "amount_in": {"type": "string"},
          "recipient": {"type": "string", "description": "Destination address/account on the output chain"}},
         ["asset_in", "asset_out", "amount_in"]),
+    _fn("web_search", "Search the web (DuckDuckGo) and return titles, URLs and snippets. Open a result with browser_open to read it.",
+        {"query": {"type": "string"}, "limit": {"type": "integer", "description": "1-8, default 5"}}, ["query"]),
+    _fn("work_note", "Write down durable work state for THIS chat: what you are doing, decisions, file names, next steps. It is shown to you again every turn and survives history compression. Keep each note short.",
+        {"text": {"type": "string"}}, ["text"]),
     _fn("list_jobs", "List the background jobs running on the board."),
     _fn("enqueue_job", "Start a durable background job/agent on the board.",
         {"name": {"type": "string"}, "kind": {"type": "string", "enum": ["agent", "daemon", "task"]}, "details": {"type": "string"}}, ["name"]),
     _fn("list_vault_secrets", "List the NAMES of secrets in the board vault (never values). Commands can use them as environment variables."),
 ]
 
-async def dispatch_tool(name: str, arguments: Dict[str, Any], session_token: Optional[str] = None) -> Dict[str, Any]:
+async def dispatch_tool(name: str, arguments: Dict[str, Any], session_token: Optional[str] = None, session_id: Optional[str] = None) -> Dict[str, Any]:
     """Execute tool call or route through approval gate."""
     
     if name == "near_derive_address":
@@ -239,6 +243,17 @@ async def dispatch_tool(name: str, arguments: Dict[str, Any], session_token: Opt
             )
         except IntentsError as exc:
             return {"ok": False, "error": str(exc)}
+
+    elif name == "web_search":
+        from app.tools.websearch import search as web_search
+        limit = max(1, min(int(arguments.get("limit") or 5), 8))
+        return await web_search(str(arguments.get("query", "")), limit)
+
+    elif name == "work_note":
+        if not session_id:
+            return {"ok": False, "error": "Work notes belong to a chat session; this call has none."}
+        from app.chat import sessions as chat_sessions
+        return {"ok": True, "notes": chat_sessions.append_notes(session_id, str(arguments.get("text", "")))}
 
     elif name == "list_jobs":
         return {"jobs": jobs_manager.list_jobs()}

@@ -27,6 +27,7 @@ from app.near_agent.did import agent_did
 from app.near_intents.swap import near_intents, IntentsError
 from app.guardrails.approval import approval_manager
 from app.chat.engine import chat_engine
+from app.chat import sessions as chat_sessions, turns as chat_turns
 from app.edge.files import list_files as fs_list, read_file as fs_read, write_file as fs_write
 from app.browser.runtime import browser_runtime
 from app.jobs.manager import jobs_manager
@@ -457,6 +458,76 @@ async def chat(
         model_tier=req.tier,
         session_token=authorization.split(" ", 1)[1].strip() if authorization else None,
     )
+
+
+# -------------------------------------------------------------
+# Chat sessions: persistent conversations, detached turns, polled progress
+# -------------------------------------------------------------
+class SessionMessageRequest(BaseModel):
+    content: str
+    tier: Optional[str] = None
+
+class SessionDeleteRequest(BaseModel):
+    ids: List[str]
+
+class SessionRenameRequest(BaseModel):
+    title: str
+
+def _bearer(authorization: Optional[str]) -> Optional[str]:
+    return authorization.split(" ", 1)[1].strip() if authorization and " " in authorization else None
+
+@app.get("/v1/chat/sessions")
+async def chat_sessions_list(session: Dict[str, Any] = Depends(require_session)):
+    return {"sessions": chat_sessions.list_sessions(session.get("sub"))}
+
+@app.post("/v1/chat/sessions")
+async def chat_sessions_create(session: Dict[str, Any] = Depends(require_session)):
+    return chat_sessions.create(session.get("sub"))
+
+@app.get("/v1/chat/sessions/{sid}")
+async def chat_sessions_get(sid: str, session: Dict[str, Any] = Depends(require_session)):
+    found = chat_sessions.get(session.get("sub"), sid)
+    if not found:
+        raise HTTPException(status_code=404, detail="Chat not found")
+    found["running_turn"] = chat_turns.running_turn(session.get("sub"), sid)
+    return found
+
+@app.post("/v1/chat/sessions/delete")
+async def chat_sessions_delete(req: SessionDeleteRequest, session: Dict[str, Any] = Depends(require_session)):
+    return {"deleted": chat_sessions.delete(session.get("sub"), req.ids[:100])}
+
+@app.post("/v1/chat/sessions/{sid}/rename")
+async def chat_sessions_rename(sid: str, req: SessionRenameRequest, session: Dict[str, Any] = Depends(require_session)):
+    if not chat_sessions.rename(session.get("sub"), sid, req.title):
+        raise HTTPException(status_code=404, detail="Chat not found")
+    return {"ok": True}
+
+@app.post("/v1/chat/sessions/{sid}/messages")
+async def chat_sessions_send(
+    sid: str,
+    req: SessionMessageRequest,
+    session: Dict[str, Any] = Depends(require_session),
+    authorization: Optional[str] = Header(default=None),
+):
+    """Start a turn and return at once. The board keeps working if the browser goes away."""
+    text = req.content.strip()
+    if not text:
+        raise HTTPException(status_code=422, detail="Message is empty")
+    if len(text) > 8000:
+        raise HTTPException(status_code=413, detail="Message is too long (8000 characters max)")
+    if not chat_sessions.get(session.get("sub"), sid):
+        raise HTTPException(status_code=404, detail="Chat not found")
+    started = chat_turns.start(session.get("sub"), sid, text, req.tier, _bearer(authorization))
+    if not started.get("ok"):
+        raise HTTPException(status_code=409, detail=started["error"])
+    return started
+
+@app.get("/v1/chat/turns/{turn_id}/events")
+async def chat_turn_events(turn_id: str, after: int = 0, session: Dict[str, Any] = Depends(require_session)):
+    found = chat_turns.events(session.get("sub"), turn_id, max(0, after))
+    if not found:
+        raise HTTPException(status_code=404, detail="Turn not found")
+    return found
 
 @app.get("/v1/approvals")
 async def list_pending_approvals(session: Dict[str, Any] = Depends(require_session)):

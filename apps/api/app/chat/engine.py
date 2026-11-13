@@ -37,8 +37,12 @@ class ChatEngine:
         history: Optional[List[Dict[str, Any]]] = None,
         model_tier: Optional[str] = None,
         session_token: Optional[str] = None,
+        extra_system: str = "",
+        on_event=None,
+        session_id: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Process incoming chat message using hybrid routing (Local vs NEAR AI Cloud)."""
+        emit = on_event or (lambda *_a, **_k: None)
         latest_user_msg = messages[-1]["content"] if messages else ""
         tier, reason = hybrid_router.route_prompt(latest_user_msg)
 
@@ -82,6 +86,8 @@ class ChatEngine:
             sys_content += f"\n\n--- SOVEREIGN OPERATOR MEMORY ---\n{memory_txt[:2000]}"
         if expert_context:
             sys_content += expert_context
+        if extra_system:
+            sys_content += extra_system
 
         # ---------------------------------------------------------
         # TIER 2: NEAR AI Cloud (Reasoning & Function Calling)
@@ -102,6 +108,7 @@ class ChatEngine:
                 session_token, t, full_messages, tools=TOOL_DEFINITIONS, temperature=0.2
             )
 
+        emit("thinking", tier=chosen_tier)
         res = await _call(chosen_tier)
         if not res["ok"] and chosen_tier != "light" and res.get("error", {}).get("code") in ("near_ai_error", "near_ai_unreachable"):
             # The selected model is unavailable: fall back to Light and say so.
@@ -162,7 +169,9 @@ class ChatEngine:
                     args = json.loads(args_raw)
                 except Exception:
                     args = {}
-                tool_output = await dispatch_tool(fn_name, args, session_token)
+                emit("tool", name=fn_name, arguments=args)
+                tool_output = await dispatch_tool(fn_name, args, session_token, session_id)
+                emit("tool_result", name=fn_name, ok=not (isinstance(tool_output, dict) and tool_output.get("error")), approval=bool(isinstance(tool_output, dict) and tool_output.get("requires_approval")))
                 tool_executions.append({"tool": fn_name, "arguments": args, "output": tool_output})
                 convo.append({
                     "role": "tool",
@@ -174,6 +183,7 @@ class ChatEngine:
             if needs_approval:
                 stopped_for = "awaiting_approval"
                 break
+            emit("thinking", tier=chosen_tier, step=steps)
             nxt = await cloud_gateway.chat(session_token, chosen_tier, convo, tools=TOOL_DEFINITIONS, temperature=0.2)
             if not nxt["ok"]:
                 # The follow-up could not run (credit used up, cloud hiccup). Keep what the tools produced.
