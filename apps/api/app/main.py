@@ -308,6 +308,32 @@ async def files_upload(req: UploadRequest, session: Dict[str, Any] = Depends(req
         raise HTTPException(status_code=422, detail=res.get("error"))
     return res
 
+
+@app.get("/v1/edge/preview/{port}/{path:path}")
+async def service_preview(port: int, path: str, request: Request, session: Dict[str, Any] = Depends(require_session)):
+    """
+    Read-only view of a web page one of the board's own jobs is serving, carried through the relay.
+    Only ports of RUNNING jobs that declared a port can be reached (never the board's own API or any other
+    local service), GET only, size-capped.
+    """
+    import httpx
+
+    allowed = {j["port"] for j in jobs_manager.list_jobs() if j.get("status") == "running" and j.get("port")}
+    if port not in allowed:
+        raise HTTPException(status_code=404, detail="No running job serves that port.")
+    url = f"http://127.0.0.1:{port}/{path}"
+    if request.url.query:
+        url += "?" + request.url.query
+    try:
+        async with httpx.AsyncClient(timeout=10.0, follow_redirects=False) as client:
+            upstream = await client.get(url, headers={"accept": request.headers.get("accept", "*/*")})
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"The service did not answer: {exc}")
+    body = upstream.content
+    if len(body) > 5 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="The page is larger than the 5 MB preview limit.")
+    return Response(content=body, status_code=upstream.status_code, media_type=upstream.headers.get("content-type", "application/octet-stream"))
+
 # -------------------------------------------------------------
 # Machine: Headless Browser Automation Routes
 # -------------------------------------------------------------
@@ -598,6 +624,12 @@ async def chat_turn_events(turn_id: str, after: int = 0, session: Dict[str, Any]
         raise HTTPException(status_code=404, detail="Turn not found")
     return found
 
+
+@app.get("/v1/ops/events")
+async def ops_events(limit: int = 50, kind: Optional[str] = None, failures: bool = False, session: Dict[str, Any] = Depends(require_session)):
+    """What this board did recently (chat turns with tokens and cost, approvals, jobs, failures)."""
+    from app.ops import ring
+    return {"events": ring.recent(min(max(limit, 1), 300), kind, failures)}
 
 # -------------------------------------------------------------
 # Verification, deploy recipes and research (all start as operator-approved jobs or chats)

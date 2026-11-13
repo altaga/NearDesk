@@ -68,6 +68,27 @@ time.sleep(1)
 j = job(ex["job_id"])
 R.check("services", "stopping it ends the process", j and j["status"] == "stopped", j and j["status"])
 
+# preview of a service page through the board's own route: only ports of running jobs
+api(BOARD, "POST", "/v1/edge/files/write", tok, {"path": "site/index.html", "content": "<html><head><title>Preview OK</title><link rel=stylesheet href=s.css></head><body><h1>served by a job</h1></body></html>"})
+api(BOARD, "POST", "/v1/edge/files/write", tok, {"path": "site/s.css", "content": "h1{color:red}"})
+for j_ in A("GET", "/v1/jobs")[1]["jobs"]:
+    if j_["status"] == "running" and j_.get("port") in (8098, 8099):
+        A("POST", f"/v1/jobs/{j_['id']}/cancel")
+s_, b_ = A("POST", "/v1/jobs/enqueue", {"name": "site", "kind": "service", "command": "python3 -m http.server 8098 --directory /home/jetson/workspace/site", "port": 8098})
+ex_ = approve(b_["approval_id"])
+time.sleep(2)
+import urllib.request as _u
+req = _u.Request(BOARD + "/v1/edge/preview/8098/", headers={"authorization": "Bearer " + tok})
+page = _u.urlopen(req, timeout=20).read().decode()
+R.check("preview", "a running job's page is served through the board's preview route", "served by a job" in page)
+css = _u.urlopen(_u.Request(BOARD + "/v1/edge/preview/8098/s.css", headers={"authorization": "Bearer " + tok}), timeout=20).read().decode()
+R.check("preview", "…including its stylesheet", "color:red" in css)
+R.check("preview", "the board's own API port is not reachable through it", A("GET", "/v1/edge/preview/8000/v1/health")[0] == 404)
+R.check("preview", "a port no job declared is refused", A("GET", "/v1/edge/preview/22/")[0] == 404)
+A("POST", f"/v1/jobs/{ex_['job_id']}/cancel")
+time.sleep(1)
+R.check("preview", "once the job is stopped, the preview is gone", A("GET", "/v1/edge/preview/8098/")[0] == 404)
+
 # policy still applies to jobs
 s, b = A("POST", "/v1/jobs/enqueue", {"name": "evil", "kind": "task", "command": "rm -rf /"})
 ex = approve(b["approval_id"]) if b.get("approval_id") else {}

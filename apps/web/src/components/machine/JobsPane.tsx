@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
-import { Activity, RefreshCw, XCircle, Cpu, ScrollText, ShieldCheck, Rocket, Search, Play } from "lucide-react";
+import { Activity, RefreshCw, XCircle, Cpu, ScrollText, ShieldCheck, Rocket, Search, Play, Eye } from "lucide-react";
 import {
   cancelJob,
   fetchChecksPlan,
@@ -16,6 +16,7 @@ import {
   startResearch,
 } from "../../lib/api";
 import { JobItem } from "../../lib/types";
+import { buildPreviewHtml } from "../../lib/preview";
 
 const STATUS_STYLE: Record<string, string> = {
   running: "bg-[#0E1512] text-[#00EC97] border-[#00EC97]/30",
@@ -44,6 +45,14 @@ export const JobsPane: React.FC = () => {
   const [command, setCommand] = useState("");
   const [kind, setKind] = useState<"service" | "task">("task");
   const [topic, setTopic] = useState("");
+  const [preview, setPreview] = useState<{ jobId: string; html?: string; note?: string; error?: string } | null>(null);
+
+  const openPreview = async (job: JobItem) => {
+    if (!job.port) return;
+    setPreview({ jobId: job.id });
+    const r = await buildPreviewHtml(job.port);
+    setPreview("error" in r ? { jobId: job.id, error: r.error } : { jobId: job.id, html: r.html, note: r.note });
+  };
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -185,12 +194,32 @@ export const JobsPane: React.FC = () => {
               <button onClick={() => setOpenLog(openLog === job.id ? null : job.id)} className="flex items-center gap-1 text-[#7E8492] hover:text-[#EDEDEF]">
                 <ScrollText className="w-3 h-3" /> {openLog === job.id ? "Hide output" : "Output"}
               </button>
+              {job.status === "running" && job.port ? (
+                <button onClick={() => openPreview(job)} className="flex items-center gap-1 text-[#7E8492] hover:text-[#EDEDEF]">
+                  <Eye className="w-3 h-3" /> Preview :{job.port}
+                </button>
+              ) : null}
               {job.status === "running" && (
                 <button onClick={async () => { await cancelJob(job.id); load(); }} className="text-red-400 hover:text-red-300 flex items-center gap-1 hover:underline">
                   <XCircle className="w-3 h-3" /> Stop
                 </button>
               )}
             </div>
+            {preview?.jobId === job.id && (
+              <div className="flex flex-col gap-1">
+                {preview.error && <div className="text-[10px] text-amber-300">{preview.error}</div>}
+                {!preview.error && !preview.html && <div className="text-[10px] text-[#7E8492]">Loading the page through the relay...</div>}
+                {preview.html && (
+                  <>
+                    <iframe data-testid="job-preview" title={`Preview of ${job.name}`} sandbox="allow-scripts" srcDoc={preview.html} className="w-full h-72 bg-white rounded border border-[#1E222A]" />
+                    <div className="flex justify-between text-[10px] text-[#555C6E]">
+                      <span>Static preview: {preview.note}. Pages that call the board at run time may not fully work.</span>
+                      <button onClick={() => setPreview(null)} className="hover:text-[#EDEDEF]">Close</button>
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
             {openLog === job.id && (
               <pre data-testid="job-log" className="bg-[#050608] border border-[#16181F] rounded p-2 text-[10px] text-[#9CA3AF] max-h-56 overflow-auto whitespace-pre-wrap">{log || "(no output yet)"}</pre>
             )}

@@ -59,6 +59,8 @@ class ApprovalManager:
         req.resolved_at = time.time()
         req.resolved_by = resolved_by
         logger.info(f"GUARDRAIL: Request {request_id} was {req.status} by {resolved_by}")
+        from app.ops import ring
+        ring.record("approval", f"{req.action_type}: {req.title} {req.status}", ok=approved, by=resolved_by)
 
         if approved:
             # If this was a shell command approval, execute it with runtime injected vault secrets

@@ -143,6 +143,8 @@ class JobsManager:
             self.jobs[job_id] = job
             self._procs[job_id] = proc
             self._save()
+        from app.ops import ring
+        ring.record("job", f"started {kind} '{name}' (pid {proc.pid})")
         return dict(job)
 
     def cancel_job(self, job_id: str) -> bool:

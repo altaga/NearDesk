@@ -11,7 +11,10 @@ import {
   LogOut,
   ChevronDown,
   ShieldCheck,
+  Bell,
+  BellOff,
 } from "lucide-react";
+import { AlertPrefs, beep, desktopNotify, enableNotifications, loadAlertPrefs, saveAlertPrefs } from "../lib/alerts";
 import { BudgetStatus, TelemetryData, NearAccountStatus } from "../lib/types";
 import { WalletSession } from "../lib/wallet";
 import { p2pClient, P2PConnectionState } from "../lib/webrtc";
@@ -40,6 +43,35 @@ export const DeskHeader: React.FC<DeskHeaderProps> = ({
   onDisconnectWallet,
 }) => {
   const [copied, setCopied] = useState<boolean>(false);
+  const [alerts, setAlerts] = useState<AlertPrefs>({ sound: true, notify: false });
+  const lastPending = useRef(0);
+
+  useEffect(() => {
+    setAlerts(loadAlertPrefs());
+  }, []);
+
+  // Tell the operator when the agent starts waiting for them (only when the count goes UP).
+  useEffect(() => {
+    if (pendingApprovalsCount > lastPending.current) {
+      if (alerts.sound) beep();
+      if (alerts.notify) desktopNotify(pendingApprovalsCount);
+    }
+    lastPending.current = pendingApprovalsCount;
+    document.title = pendingApprovalsCount > 0 ? `(${pendingApprovalsCount}) NearDesk` : "NearDesk";
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingApprovalsCount]);
+
+  const cycleAlerts = async () => {
+    // sound+notification -> sound only -> off -> sound+notification
+    let next: AlertPrefs;
+    if (alerts.sound && alerts.notify) next = { sound: true, notify: false };
+    else if (alerts.sound) next = { sound: false, notify: false };
+    else next = { sound: true, notify: await enableNotifications() };
+    setAlerts(next);
+    saveAlertPrefs(next);
+    if (next.sound) beep();
+  };
+
   const [isDropdownOpen, setIsDropdownOpen] = useState<boolean>(false);
   const [p2pState, setP2pState] = useState<P2PConnectionState>("disconnected");
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -150,6 +182,14 @@ export const DeskHeader: React.FC<DeskHeaderProps> = ({
 
       {/* Right Controls: Minimal, Precision Detailing */}
       <div className="flex items-center gap-2 text-xs font-mono">
+        <button
+          onClick={cycleAlerts}
+          aria-label="Approval alerts"
+          title={alerts.sound ? (alerts.notify ? "Alerts: sound + desktop notification" : "Alerts: sound") : "Alerts: off"}
+          className="p-1.5 text-[#7E8492] hover:text-[#00EC97] rounded border border-transparent hover:border-[#1E222A]"
+        >
+          {alerts.sound ? <Bell className="w-3.5 h-3.5" /> : <BellOff className="w-3.5 h-3.5" />}
+        </button>
         {/* Approvals Trigger */}
         {pendingApprovalsCount > 0 && (
           <button

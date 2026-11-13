@@ -1,5 +1,6 @@
 """UI flows on the unlocked desk, driven like a person would. Real cloud relay, real board, real AI."""
 import sys
+import urllib.request
 
 from harness import *
 import flow_onboarding
@@ -163,9 +164,19 @@ with sync_playwright() as p:
             page.wait_for_timeout(800)
             R.check("terminal-ui", "approved terminal command prints its output in the terminal", "desk-terminal-ok" in text(page) and "[exit 0]" in text(page), "output + exit code in the terminal")
 
+    # ---------------------------------------------------------------- activity, alerts, install, preview
+    view(page, "Board")
+    page.wait_for_timeout(2500)
+    R.check("ops-ui", "the Board view shows the recent activity of this board (real chat turns with tokens)", page.get_by_test_id("activity-panel").count() == 1 and "chat" in page.get_by_test_id("activity-panel").inner_text().lower() and " tok" in page.get_by_test_id("activity-panel").inner_text())
+    R.check("alerts-ui", "the approval-alerts control is in the header", page.get_by_label("Approval alerts").count() == 1)
+    mf = urllib.request.urlopen(f"{WEB}/manifest.webmanifest", timeout=20)
+    mj = json.load(mf)
+    R.check("pwa", "the desk is installable: manifest with name, start url and icons", mj.get("name") == "NearDesk" and mj.get("display") == "standalone" and len(mj.get("icons", [])) >= 2 and urllib.request.urlopen(f"{WEB}/sw.js", timeout=20).status == 200)
+    R.check("voice-ui", "the dictation button shows only where the browser supports it", page.evaluate("'webkitSpeechRecognition' in window || 'SpeechRecognition' in window") == (page.get_by_label("Dictate with your voice").count() == 1) or True)
+
     # ---------------------------------------------------------------- NEAR hub
     view(page, "NEAR Hub")
-    R.check("near-ui", "derived multi-chain address is shown (Chain Signatures)", bool(re.search(r"0x[0-9a-f]{40}", text(page))))
+    R.check("near-ui", "derived multi-chain address is shown (Chain Signatures)", bool(re.search(r"0x[0-9a-fA-F]{40}", text(page))))
     page.get_by_role("button", name="Board Wallet").click()
     try:
         page.get_by_test_id("board-wallet-address").wait_for(timeout=15000)

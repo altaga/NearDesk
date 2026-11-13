@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import { Cpu, Zap, Thermometer, HardDrive, Server, RefreshCw, Layers, Check } from "lucide-react";
 import { fetchBoardHealth, fetchBoardInfo, fetchBoardProcesses } from "../../lib/api";
+import { ActivityPanel } from "./ActivityPanel";
 import { BoardHealthDetail, BoardInfoDetail, ProcessItem } from "../../lib/types";
 
 export const BoardDashboard: React.FC = () => {
@@ -230,6 +231,7 @@ export const BoardDashboard: React.FC = () => {
           </table>
         </div>
       </div>
+          <ActivityPanel />
         </>
       )}
     </div>

@@ -18,6 +18,9 @@ def run(name, script):
 run("Guard: a board owned by someone else cannot be taken", "flow_guard.py")
 run("UI flows (onboarding, chat, approvals, terminal, files, NEAR hub, budget, library, P2P, remote-only)", "flow_ui.py")
 
+run("Agent tools: files, code-then-run, diffs, browser, swap gate, wallet limits", "flow_agent_tools.py")
+run("Jobs: real processes, services, checks, recipes, research, file operations", "flow_jobs.py")
+run("Truth: MPC addresses, anchored audit, key report, verified payments", "flow_truth.py")
 run("Identity: board DID bound to a wallet, registered on testnet, verified from the chain", "e2e_identity.py")
 run("Identity in the real UI: injected wallet signs, desk unlocks from the chain, attacks ignored", "flow_identity_ui.py")
 

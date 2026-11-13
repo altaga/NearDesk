@@ -18,6 +18,7 @@ from typing import Any, Dict, List, Optional
 from app.chat import sessions
 from app.chat.engine import chat_engine
 from app.near_ai.cloud import cloud_gateway
+from app.ops import ring
 
 logger = logging.getLogger("neardesk.turns")
 
@@ -75,6 +76,7 @@ def start(owner: str, sid: str, text: str, tier: Optional[str], token: Optional[
 
 async def _run(turn: Dict[str, Any], text: str, tier: Optional[str], token: Optional[str], max_steps: int = 6) -> None:
     sid, owner = turn["session"], turn["owner"]
+    t0 = time.time()
     try:
         s = sessions.get(owner, sid)
         recent = [m for m in s["messages"] if m["id"] > s["summarized_upto"] and m["role"] in ("user", "assistant")][:-1]
@@ -109,12 +111,17 @@ async def _run(turn: Dict[str, Any], text: str, tier: Optional[str], token: Opti
             sessions.add_message(sid, "assistant", f"(Could not answer: {msg})", {"error": result.get("error")})
             turn["state"] = "failed"
         _emit(turn, "done", state=turn["state"])
+        meter = result.get("metering") or {}
+        ring.record("chat", f"{result.get('tier')} turn: {len(result.get('tool_executions', []))} tool(s)", ok=bool(result.get("ok")), ms=(time.time() - t0) * 1000,
+                    model=result.get("model"), tokens=(meter.get("prompt_tokens") or 0) + (meter.get("completion_tokens") or 0), cost_usd=meter.get("cost_usd"),
+                    stopped_for=result.get("stopped_for"))
         try:
             await _compress(owner, sid, token)
         except Exception as exc:  # compression is best-effort
             logger.warning(f"history compression skipped: {exc}")
     except Exception as exc:
         logger.exception("chat turn crashed")
+        ring.record("chat", f"turn crashed: {exc}", ok=False, ms=(time.time() - t0) * 1000)
         sessions.add_message(sid, "assistant", f"(The turn crashed on the board: {exc})", {"error": str(exc)})
         turn["state"] = "failed"
         _emit(turn, "done", state="failed")

@@ -103,6 +103,8 @@ async def search(query: str, limit: int = 5) -> Dict[str, Any]:
         if _failures >= COOLDOWN_AFTER_FAILURES:
             _cooldown_until = time.time() + COOLDOWN_SECONDS
             _failures = 0
+        from app.ops import ring
+        ring.record("search", f"web search failed: {last_error}", ok=False)
         return {"ok": False, "error": f"Web search failed: {last_error}"}
     _failures = 0
     _cache[query] = (time.time(), results)
