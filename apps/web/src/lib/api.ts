@@ -360,6 +360,7 @@ export async function fetchFleetRegistry(): Promise<FleetRegistry | null> {
 
 export const LOCAL_EMU_TARGETS = [
   { url: "http://127.0.0.1:8000", label: "Jetson Nano (this computer)", type: "local_node" },
+  { url: "http://192.168.55.1:8000", label: "Jetson (USB cable)", type: "usb_gadget" },
   { url: "http://192.168.55.1:8800", label: "Jetson USB Gadget Link", type: "usb_gadget" },
 ];
 
