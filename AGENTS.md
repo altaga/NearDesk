@@ -1,0 +1,37 @@
+# NearDesk — agent contract
+
+Short rules for any AI agent working in this repo. Keep them current when the architecture changes.
+
+## Layout
+
+| Path | What |
+|---|---|
+| `apps/web` | Next.js desk UI, deployed on Vercel (`neardesk.vercel.app`). Holds the wallet sign-in routes under `/v1/auth/wallet/*`, thin proxies to the cloud (`/v1/budget*`, `/v1/cloud/*`), and the catch-all `/v1/*` that carries every board call through the cloud relay. |
+| `apps/api` | FastAPI board API (Jetson / emulator). Tools, approvals, files, chain signatures, and `app/cloudlink/` (pairing + outbound relay link). |
+| `apps/cloud` | Cloudflare Worker + D1 + Durable Object relay: the **only** holder of the NEAR AI key, the AI-credit ledger, and the board registry (pairing, devices, relay). |
+| `apps/board-emu` | Docker fake boards. |
+| `apps/board-agent` | Outbound WebSocket agent on the board. |
+
+## Invariants — do not break these
+
+- **AI tokens and credits are handled by the cloud, never by a device.** Boards hold no NEAR AI key and keep no ledger. A board sends a *tier* (`light` / `smart` / `heavy`) plus the operator's signed session to `POST /v1/gateway/chat`; the Worker picks the model, charges the account and the desk ceiling, and returns the completion. Do not re-add `NEARAI_API_KEY` or any budget file to `apps/api`.
+- **New accounts have no AI credit.** Only the board owner allocates credit (`PUT /v1/budget/accounts/:id`). The owner is bounded by the desk ceiling, not by an allocation.
+- **Money is integer micro-USD in D1.** Every spend rule is one conditional SQL statement (reserve → settle/release), so concurrent calls cannot overspend.
+- **Sessions fail closed.** `DESK_AUTH_SECRET` must be a real secret (>= 16 chars, not a default) on Vercel, the Worker and the board, or sessions are refused. Sign-in is strict NEP-413 + a FullAccess on-chain key; never add a raw-signature fallback.
+- **Setup is the only local part; everything after is online.** A board is paired once, next to it: it shows a code (`POST /v1/setup/cloud/pair`), the signed-in operator claims it (`POST /v1/pair/claim`), and the board receives a device token. From then on the board only dials OUT to the cloud relay (`/v1/agent/connect`); it accepts no inbound connection and the web never uses its address. All desk traffic is `browser -> /v1/* (Vercel) -> /v1/relay/* (Worker) -> Durable Object -> board's own API`. `/v1/setup/cloud*` refuse anything that came through the relay. Do not add a direct browser-to-board path outside setup.
+- **The cloud decides who reaches a board:** only the account that claimed it (its owner). The board re-verifies the operator's signed session itself.
+- **Never print secret values.** `secrets.env` is gitignored; `apps/cloud/.dev.vars` too.
+
+## Cloudflare
+
+- **Wrangler is local to the repo, never global.** Run it from `apps/cloud` as `npx wrangler ...` or `npm run ...`. If it is missing, `npm install` there.
+- Credentials come from `secrets.env` (`CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` — the same Cloudflare account as MetaDesk and Nebius Desk). Export them for the command only.
+- Worker secrets: `NEARAI_API_KEY`, `DESK_AUTH_SECRET` via `npx wrangler secret put <NAME>` (pipe the value on stdin; do not echo it).
+- D1 is `neardesk`. Change the schema only with a new numbered file in `apps/cloud/migrations/`, then `npx wrangler d1 migrations apply neardesk --remote`.
+- Test the relay end to end with `node scripts/e2e-pairing.mjs` (needs an unpaired emulator on 127.0.0.1:8000; leaves it unpaired).
+- Test locally first: `npx wrangler d1 migrations apply neardesk --local`, `npx wrangler dev --local --port 8787`, then `node scripts/e2e-local.mjs` (reads `.dev.vars`, makes a few tiny real NEAR AI calls).
+- Anything a board cannot provide (key custody, ledger, rate limits, future relay) goes to Cloudflare, not to the device.
+
+## Vercel
+
+- Deploy from `apps/web` with the project token in `secrets.env` (`VERCEL_TOKEN`). Production env holds `DESK_AUTH_SECRET` and `DESK_CLOUD_URL`. There is no board URL in Vercel: boards are reached only through the cloud relay.

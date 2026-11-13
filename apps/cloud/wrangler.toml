@@ -1,0 +1,35 @@
+name = "neardesk-cloud"
+main = "src/index.ts"
+compatibility_date = "2026-10-01"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = true
+preview_urls = false
+
+[observability]
+enabled = true
+
+[vars]
+# NEAR AI Cloud (OpenAI compatible). The key is a Worker secret, never a var.
+NEARAI_BASE_URL = "https://cloud-api.near.ai/v1"
+# Hard ceiling for the whole desk. Credits can never promise more than this.
+DESK_CEILING_USD = "10"
+# The model behind each tier. Boards choose a tier, never a model.
+TIER_LIGHT = "Qwen/Qwen3.8-27B"
+TIER_SMART = "deepseek/deepseek-v4.1-flash"
+TIER_HEAVY = "anthropic/claude-sonnet-5-5"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "neardesk"
+database_id = "985d8841-f9cc-4599-a76e-45f89c0d96e0"
+migrations_dir = "migrations"
+
+[[durable_objects.bindings]]
+name = "RELAY"
+class_name = "DeviceRelay"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["DeviceRelay"]
+
+# Secrets (wrangler secret put): NEARAI_API_KEY, DESK_AUTH_SECRET

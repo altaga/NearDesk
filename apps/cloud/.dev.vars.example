@@ -1,0 +1,3 @@
+# Local dev secrets for `wrangler dev` (never commit). Copy the values from ../../secrets.env.
+NEARAI_API_KEY=
+DESK_AUTH_SECRET=

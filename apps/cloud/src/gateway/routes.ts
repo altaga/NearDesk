@@ -1,0 +1,102 @@
+import { Env } from "../env";
+import { HttpError, json } from "../http";
+import { Router } from "../router";
+import { rateLimit } from "../ratelimit";
+import { requireSession } from "../session";
+import { release, reserve, settle, getAccount } from "../budget/service";
+import { costUsd, worstCaseUsd } from "../pricing";
+
+type Tier = "light" | "smart" | "heavy";
+const TIERS: Tier[] = ["light", "smart", "heavy"];
+const DEFAULT_MAX_TOKENS = 2048;
+const MAX_TOKENS_CAP = 4096;
+const MAX_BODY_BYTES = 1_000_000;
+
+function modelFor(env: Env, tier: Tier): string {
+  return { light: env.TIER_LIGHT, smart: env.TIER_SMART, heavy: env.TIER_HEAVY }[tier];
+}
+
+/**
+ * The only door to NEAR AI Cloud. The board sends a tier, never a model and
+ * never a key: this Worker picks the model, holds the key, charges the account
+ * and the desk ceiling, and only then returns the completion.
+ */
+export function gatewayRoutes(router: Router<Env>): void {
+  router.post("/v1/gateway/chat", async (req, env) => {
+    const session = await requireSession(req, env);
+    if (!env.NEARAI_API_KEY) throw new HttpError(503, "gateway_unconfigured", "The AI gateway has no NEAR AI key configured.");
+
+    const raw = await req.arrayBuffer();
+    if (raw.byteLength > MAX_BODY_BYTES) throw new HttpError(413, "body_too_large", "Request too large.");
+    let body: Record<string, unknown>;
+    try {
+      body = JSON.parse(new TextDecoder().decode(raw));
+    } catch {
+      throw new HttpError(400, "invalid_json", "Invalid JSON body.");
+    }
+    if (!Array.isArray(body.messages) || body.messages.length === 0) {
+      throw new HttpError(422, "missing_field", "messages is required.");
+    }
+    const tier = (body.tier ?? "light") as Tier;
+    if (!TIERS.includes(tier)) throw new HttpError(422, "invalid_field", "tier must be light, smart or heavy.");
+
+    await rateLimit(env, `chat:${session.sub}`, 60, 60);
+
+    const model = modelFor(env, tier);
+    const maxTokens = Math.min(Number(body.max_tokens) || DEFAULT_MAX_TOKENS, MAX_TOKENS_CAP);
+    const promptChars = JSON.stringify(body.messages).length + (body.tools ? JSON.stringify(body.tools).length : 0);
+    const need = Math.round(worstCaseUsd(model, promptChars, maxTokens) * 1_000_000);
+
+    // Hold the worst case first; throws 402 when the account or the desk cannot cover it.
+    await reserve(env, session.sub, !!session.is_owner, need);
+
+    const payload: Record<string, unknown> = {
+      model,
+      messages: body.messages,
+      temperature: typeof body.temperature === "number" ? body.temperature : 0.2,
+      max_tokens: maxTokens,
+      stream: false,
+    };
+    if (Array.isArray(body.tools) && body.tools.length) payload.tools = body.tools;
+
+    let upstream: Response;
+    try {
+      upstream = await fetch(`${env.NEARAI_BASE_URL.replace(/\/$/, "")}/chat/completions`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${env.NEARAI_API_KEY}`, "content-type": "application/json" },
+        body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(55_000),
+      });
+    } catch (err) {
+      await release(env, session.sub, need);
+      throw new HttpError(502, "near_ai_unreachable", `NEAR AI Cloud did not answer: ${(err as Error).message}`);
+    }
+
+    if (!upstream.ok) {
+      await release(env, session.sub, need);
+      const detail = (await upstream.text()).slice(0, 300);
+      throw new HttpError(upstream.status >= 500 ? 502 : upstream.status, "near_ai_error", `NEAR AI Cloud returned ${upstream.status}: ${detail}`);
+    }
+
+    const result = (await upstream.json()) as { usage?: { prompt_tokens?: number; completion_tokens?: number }; model?: string };
+    const usage = result.usage;
+    // No usage block: charge the worst case rather than let a call through for free.
+    const promptTokens = Number(usage?.prompt_tokens) || (usage ? 0 : Math.ceil(promptChars / 3));
+    const completionTokens = Number(usage?.completion_tokens) || (usage ? 0 : maxTokens);
+    const cost = costUsd(model, promptTokens, completionTokens);
+    const costU = Math.round(cost * 1_000_000);
+
+    await settle(env, session.sub, need, { tier, model, costU, promptTokens, completionTokens });
+
+    const account = await getAccount(env, session.sub);
+    const { history: _history, ...accountBudget } = account;
+    return json({
+      ok: true,
+      tier,
+      model,
+      result,
+      metering: { prompt_tokens: promptTokens, completion_tokens: completionTokens, cost_usd: cost },
+      account_budget: { ...accountBudget, unmetered: !!session.is_owner },
+    });
+  });
+}
