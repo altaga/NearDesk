@@ -27,6 +27,13 @@ from app.near_intents.swap import IntentsError, near_intents
 
 logger = logging.getLogger("neardesk.swap_exec")
 
+# Tokens the wallet card reports (symbol, contract, decimals).
+WATCHED_TOKENS = [
+    ("wNEAR", "wrap.near", 24),
+    ("USDC", "17208628f84f5d6ad33f0da3bbbeb27ffcb398eac501a31bd6ad2011e36133a1", 6),
+    ("USDT", "usdt.tether-token.near", 6),
+]
+
 MIN_GAS_NEAR = 0.02  # a token transfer costs well under this; refuse a wallet that cannot pay it
 YOCTO = 10**24
 
@@ -70,6 +77,13 @@ async def wallet_status(token_contract: Optional[str] = None) -> Dict[str, Any]:
         "swap_max_usd": settings.SWAP_MAX_USD,
         "explorer_url": f"https://nearblocks.io/address/{w.account_id}",
     }
+    # What the board holds besides NEAR: the tokens a swap can start from (and what comes back).
+    held = []
+    for symbol, contract, decimals in WATCHED_TOKENS:
+        raw = await _view_json(w, contract, "ft_balance_of", {"account_id": w.account_id}) if status["exists"] else None
+        if raw and int(raw) > 0:
+            held.append({"symbol": symbol, "contract": contract, "balance": round(int(raw) / 10**decimals, 6)})
+    status["tokens"] = held
     if token_contract:
         res = await _query({
             "request_type": "call_function", "finality": "final", "account_id": token_contract, "method_name": "ft_balance_of",

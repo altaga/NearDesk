@@ -806,6 +806,7 @@ export interface BoardWallet {
   near_balance: number;
   swap_max_usd: number;
   explorer_url: string;
+  tokens?: Array<{ symbol: string; contract: string; balance: number }>;
 }
 
 /** The board's own mainnet wallet (fund it here; every swap it signs still needs the operator's approval). */

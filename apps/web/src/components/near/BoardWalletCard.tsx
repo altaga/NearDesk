@@ -82,6 +82,22 @@ export const BoardWalletCard: React.FC = () => {
               <div className="text-[#EDEDEF] text-sm">${wallet.swap_max_usd}</div>
             </div>
           </div>
+          <div className="bg-[#090A0D] border border-[#1A1D24] rounded p-2" data-testid="board-wallet-tokens">
+            <div className="text-[10px] text-[#555C6E] uppercase tracking-wider">Tokens held</div>
+            {wallet.tokens && wallet.tokens.length > 0 ? (
+              wallet.tokens.map((t) => (
+                <div key={t.contract} className="flex justify-between text-[#EDEDEF] text-sm">
+                  <span>{t.symbol}</span>
+                  <span>{t.balance}</span>
+                </div>
+              ))
+            ) : (
+              <div className="text-[#7E8492]">None. A swap starts from a NEAR token (such as wNEAR) that the board holds.</div>
+            )}
+          </div>
+          <p className="text-[#555C6E]">
+            To give the board money to work with, send NEAR or tokens to the address above. It can only spend it on swaps you approve, up to the cap per swap.
+          </p>
           <p className="text-[#555C6E]">
             Swaps need your approval, can start only from a NEAR token this wallet holds, and need a little NEAR (about 0.02) for gas.
           </p>
