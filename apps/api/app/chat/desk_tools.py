@@ -316,7 +316,9 @@ async def dispatch_tool(name: str, arguments: Dict[str, Any], session_token: Opt
         asset_out = arguments.get("asset_out", "NEAR")
         amount_in = arguments.get("amount_in", "1")
         try:
-            return await near_intents.get_quote(asset_in, asset_out, amount_in, recipient=arguments.get("recipient") or None)
+            quote = await near_intents.get_quote(asset_in, asset_out, amount_in, recipient=arguments.get("recipient") or None)
+            # what the desk needs to offer "Authorize" under this quote
+            return {**quote, "request": {"asset_in": asset_in, "asset_out": asset_out, "amount_in": str(amount_in), "recipient": arguments.get("recipient") or ""}}
         except IntentsError as exc:
             return {"ok": False, "error": str(exc)}
 

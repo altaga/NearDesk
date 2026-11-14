@@ -1,33 +1,72 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { ExternalLink, Loader2, ShieldCheck, Sparkles, X } from "lucide-react";
-import { prepareIntentSwap, resolveApproval } from "../lib/api";
+import { fetchApprovals, prepareIntentSwap, resolveApproval } from "../lib/api";
 import { IntentPreparation } from "../lib/types";
 
 interface Props {
-  request: { asset_in: string; asset_out: string; amount_in: string; recipient?: string };
+  /** A quote the operator can turn into a swap (the card prepares it first). */
+  request?: { asset_in: string; asset_out: string; amount_in: string; recipient?: string };
+  /** A swap the agent already prepared: its approval is waiting, so the card opens straight on the terms. */
+  prepared?: IntentPreparation;
   chainIn?: string;
   onChanged?: () => void;
 }
 
-type Phase = "idle" | "preparing" | "review" | "sending" | "submitted" | "rejected" | "failed";
+type Phase = "idle" | "preparing" | "review" | "sending" | "submitted" | "rejected" | "failed" | "closed";
+
+const STEPS = ["Quote", "Review", "Authorize", "Settle"];
+
+/** Where the swap is, as the four stages the operator moves it through. */
+const Stepper: React.FC<{ phase: Phase }> = ({ phase }) => {
+  const at = phase === "idle" || phase === "preparing" ? 0 : phase === "review" ? 1 : phase === "sending" ? 2 : phase === "submitted" ? 3 : -1;
+  if (at < 0) return null;
+  return (
+    <div className="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider">
+      {STEPS.map((label, i) => (
+        <React.Fragment key={label}>
+          <span className={`px-1.5 py-0.5 rounded ${i < at ? "text-[#00EC97]" : i === at ? "bg-[#00EC97]/15 text-[#00EC97]" : "text-[#4C5261]"}`}>
+            {i < at ? "✓ " : ""}{label}
+          </span>
+          {i < STEPS.length - 1 && <span className="text-[#2A2F3A]">→</span>}
+        </React.Fragment>
+      ))}
+    </div>
+  );
+};
 
 /**
  * A quote becomes a decision right in the chat: prepare (a fresh binding quote lands in the Approval Gate), review the
  * terms, authorize. The same approval the gate shows is the one resolved here, so nothing moves without the operator.
  */
-export const SwapInline: React.FC<Props> = ({ request, chainIn, onChanged }) => {
-  const [phase, setPhase] = useState<Phase>("idle");
-  const [prepared, setPrepared] = useState<IntentPreparation | null>(null);
+export const SwapInline: React.FC<Props> = ({ request, prepared: initial, chainIn, onChanged }) => {
+  const [phase, setPhase] = useState<Phase>(initial ? "review" : "idle");
+  const [prepared, setPrepared] = useState<IntentPreparation | null>(initial ?? null);
   const [note, setNote] = useState<string>("");
   const [tx, setTx] = useState<{ hash?: string; url?: string }>({});
 
-  const fromNear = chainIn === "near";
+  const fromNear = initial ? true : chainIn === "near";
+
+  // A prepared swap may have been decided already (in the Approval Gate, or before a reload): offer Authorize only while it waits.
+  useEffect(() => {
+    if (!initial) return;
+    let alive = true;
+    fetchApprovals().then((list) => {
+      if (alive && !list.some((a) => a.id === initial.approval_id)) {
+        setPhase("closed");
+        setNote("This swap was already decided.");
+      }
+    });
+    return () => {
+      alive = false;
+    };
+  }, [initial]);
 
   const prepare = async () => {
     setPhase("preparing");
     setNote("");
+    if (!request) return;
     const res = await prepareIntentSwap(request.asset_in, request.asset_out, request.amount_in, request.recipient);
     if (!res) {
       setPhase("failed");
@@ -68,6 +107,7 @@ export const SwapInline: React.FC<Props> = ({ request, chainIn, onChanged }) => 
 
   return (
     <div className="pl-1 mt-2 flex flex-col gap-2 max-w-xl" data-testid="swap-inline">
+      <Stepper phase={phase} />
       {phase === "idle" || phase === "preparing" || phase === "failed" ? (
         <div className="flex items-center gap-3 flex-wrap">
           <button
@@ -139,6 +179,7 @@ export const SwapInline: React.FC<Props> = ({ request, chainIn, onChanged }) => 
         </div>
       )}
 
+      {phase === "closed" && <div className="text-[11px] font-mono text-[#6B7280]">{note}</div>}
       {phase === "rejected" && <div className="text-[11px] font-mono text-[#9CA3AF]">{note}</div>}
       {phase === "failed" && prepared && <div className="text-[11px] font-mono text-amber-300">{note}</div>}
     </div>

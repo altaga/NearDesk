@@ -19,7 +19,7 @@ import {
 import { APPROVAL_RESULT_EVENT, approvalOutcomeText } from "../lib/approvalResult";
 import { Markdown } from "./Markdown";
 import { SwapInline } from "./SwapInline";
-import { ApprovalRequest } from "../lib/types";
+import { ApprovalRequest, IntentPreparation } from "../lib/types";
 
 const AUTO_TIER = { id: "auto" as ChatTier, label: "Auto", hint: "Picks the right model for each message: this board's own model when it is enough, the cloud when it is not" };
 const LOCAL_TIER = { id: "local" as ChatTier, label: "Local", hint: "Answers on this board with its own model: no credits, nothing leaves the device" };
@@ -297,6 +297,11 @@ export const ChatStream: React.FC<ChatStreamProps> = ({
               {/* A quote becomes a decision right here: review the terms, authorize, nothing moves before that */}
               {msg.tools?.map((t, idx) => {
                 const out = t.output as { ok?: boolean; chain_in?: string; request?: { asset_in: string; asset_out: string; amount_in: string; recipient?: string } } | undefined;
+                if (t.tool === "near_swap_prepare") {
+                  const prep = t.output as IntentPreparation | undefined;
+                  if (!prep?.approval_id || !prep.intent) return null;
+                  return <SwapInline key={`${msg.id}-exec-${idx}`} prepared={prep} onChanged={onApprovalUpdate} />;
+                }
                 if (t.tool !== "near_intent_quote" || !out?.ok || !out.request) return null;
                 return <SwapInline key={`${msg.id}-exec-${idx}`} request={out.request} chainIn={out.chain_in} onChanged={onApprovalUpdate} />;
               })}
