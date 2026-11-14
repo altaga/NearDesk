@@ -365,7 +365,14 @@ class ChatEngine:
             return "Command processed."
         summaries = []
         for te in tool_executions:
-            summaries.append(f"Executed tool `{te['tool']}` with result: `{str(te['output'])[:120]}...`")
+            out = te.get("output")
+            if te.get("tool") == "near_swap_prepare" and isinstance(out, dict):
+                if out.get("approval_id"):
+                    summaries.append("Prepared the swap. It waits for your authorization in the card below.")
+                else:
+                    summaries.append(f"I could not prepare the swap: {out.get('error') or 'the solver network refused it'}.")
+                continue
+            summaries.append(f"Executed tool `{te['tool']}` with result: `{str(out)[:120]}...`")
         return "\n".join(summaries)
 
 chat_engine = ChatEngine()

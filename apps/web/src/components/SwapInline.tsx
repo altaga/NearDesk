@@ -159,10 +159,13 @@ export const SwapInline: React.FC<Props> = ({ request, prepared: initial, chainI
   return (
     <div className="pl-1 mt-2 flex flex-col gap-2 max-w-xl" data-testid="swap-inline">
       <Stepper phase={phase} delivered={settle?.status === "SUCCESS"} />
-      {phase === "idle" || phase === "preparing" || phase === "failed" ? (
+      {phase === "failed" && !request ? (
+        <div className="text-[11px] font-mono text-amber-300">{note} Ask Nova to prepare it again.</div>
+      ) : null}
+      {phase === "idle" || phase === "preparing" || (phase === "failed" && request) ? (
         <div className="flex items-center gap-3 flex-wrap">
           <button
-            disabled={!fromNear || phase === "preparing"}
+            disabled={!fromNear || phase === "preparing" || !request}
             onClick={prepare}
             className="flex items-center gap-1.5 text-[11px] font-mono px-3 py-1.5 rounded border border-[#00EC97]/40 bg-[#00EC97]/10 text-[#00EC97] hover:bg-[#00EC97]/20 disabled:opacity-50 disabled:cursor-not-allowed"
           >
@@ -260,7 +263,6 @@ export const SwapInline: React.FC<Props> = ({ request, prepared: initial, chainI
 
       {phase === "closed" && <div className="text-[11px] font-mono text-[#6B7280]">{note}</div>}
       {phase === "rejected" && <div className="text-[11px] font-mono text-[#9CA3AF]">{note}</div>}
-      {phase === "failed" && prepared && <div className="text-[11px] font-mono text-amber-300">{note}</div>}
     </div>
   );
 };

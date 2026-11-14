@@ -339,6 +339,10 @@ class NearIntentsClient:
                 try:
                     chain_out = str(destination.get("blockchain", "near"))
                     given = recipient
+                    if given and not _address_fits(chain_out, given):
+                        # a made-up or mistyped address would only fail later, at funding time: pay the board's own address instead
+                        # (the Authorize card shows it, so the operator sees where it goes)
+                        given = None
                     if not given and not self._configured_recipient(chain_out):
                         # Nobody named a recipient on that chain: the board's own address there (derived from its NEAR account
                         # by the MPC signer, so the board controls it through chain signatures).
@@ -583,6 +587,20 @@ class NearIntentsClient:
         if res.status_code != 200:
             raise IntentsError(self._api_error(res))
         return res.json()
+
+
+_B58 = set("123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz")
+
+
+def _address_fits(blockchain: str, value: str) -> bool:
+    """Light format check of an address for a destination chain (unknown chains are not judged)."""
+    v = (value or "").strip()
+    chain = (blockchain or "").lower()
+    if chain == "sol":
+        return 32 <= len(v) <= 44 and all(c in _B58 for c in v)
+    if chain in ("eth", "base", "arb", "pol", "op", "bsc", "avax", "gnosis", "bera"):
+        return len(v) == 42 and v.startswith("0x") and all(c in "0123456789abcdefABCDEF" for c in v[2:])
+    return True
 
 
 def _near_token_contract(asset_id: str) -> str:
