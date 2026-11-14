@@ -349,7 +349,8 @@ class ChatEngine:
                 f"- **Quote:** `{str(q.get('quote_id'))[:8]}`\n\n"
                 "Nothing has moved. Ask me to prepare it and it goes to the approval card for you to authorize."
             )
-            return {"content": content, "tools": [{"tool": "near_intent_quote", "output": q}]}
+            output = {**q, "request": {"asset_in": asset_in, "asset_out": asset_out, "amount_in": amount}}
+            return {"content": content, "tools": [{"tool": "near_intent_quote", "output": output}]}
 
         return None
 

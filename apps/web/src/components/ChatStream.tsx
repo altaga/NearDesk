@@ -14,6 +14,7 @@ import {
   getChatSession,
   listChatSessions,
   pollChatTurn,
+  prepareIntentSwap,
   sendToChatSession,
 } from "../lib/api";
 import { APPROVAL_RESULT_EVENT, approvalOutcomeText } from "../lib/approvalResult";
@@ -84,6 +85,7 @@ export const ChatStream: React.FC<ChatStreamProps> = ({
       if (c?.auto_routing) setTier((t) => (t === "light" ? "auto" : t));
     });
   }, []);
+  const [swapState, setSwapState] = useState<Record<string, "busy" | "done" | "failed">>({});
   const [expandedTools, setExpandedTools] = useState<Record<string, boolean>>({});
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
@@ -281,6 +283,41 @@ export const ChatStream: React.FC<ChatStreamProps> = ({
               <div className={`text-xs leading-relaxed ${isUser ? "text-[#EDEDEF] pl-1" : "text-[#B4BAC7] pl-1 font-normal"}`}>
                 {isUser ? <div className="whitespace-pre-wrap">{msg.content}</div> : <Markdown text={msg.content} />}
               </div>
+
+              {/* A quote can be turned into an approval card: nothing moves until the operator approves it there */}
+              {msg.tools?.map((t, idx) => {
+                const out = t.output as { ok?: boolean; chain_in?: string; request?: { asset_in: string; asset_out: string; amount_in: string } } | undefined;
+                if (t.tool !== "near_intent_quote" || !out?.ok || !out.request) return null;
+                const key = `${msg.id}-exec-${idx}`;
+                const state = swapState[key];
+                const fromNear = out.chain_in === "near";
+                return (
+                  <div key={key} className="pl-1 mt-1 flex items-center gap-3">
+                    <button
+                      disabled={!fromNear || state === "busy" || state === "done"}
+                      onClick={async () => {
+                        setSwapState((s) => ({ ...s, [key]: "busy" }));
+                        const res = await prepareIntentSwap(out.request!.asset_in, out.request!.asset_out, out.request!.amount_in);
+                        setSwapState((s) => ({ ...s, [key]: res ? "done" : "failed" }));
+                        if (res) onApprovalUpdate?.();
+                      }}
+                      className="flex items-center gap-1.5 text-[11px] font-mono px-3 py-1.5 rounded border border-[#00EC97]/40 bg-[#00EC97]/10 text-[#00EC97] hover:bg-[#00EC97]/20 disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      <Sparkles className="w-3 h-3" />
+                      {state === "busy" ? "Preparing..." : state === "done" ? "Sent to approvals" : "Execute this swap"}
+                    </button>
+                    <span className="text-[10px] font-mono text-[#6B7280]">
+                      {!fromNear
+                        ? "The board wallet can only start swaps from a NEAR token."
+                        : state === "done"
+                        ? "Approve it in the Approval Gate to send it."
+                        : state === "failed"
+                        ? "Could not prepare it (the quote may have expired). Ask for a new quote."
+                        : "Opens an approval card first; nothing moves until you approve."}
+                    </span>
+                  </div>
+                );
+              })}
 
               {/* Collapsible Tools */}
               {msg.tools && msg.tools.length > 0 && (
