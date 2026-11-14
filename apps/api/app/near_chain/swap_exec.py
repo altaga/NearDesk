@@ -113,22 +113,35 @@ async def storage_needed(w: "BoardWallet", token: str, receiver: str) -> int:
     return int(bounds.get("min") or 1_250_000_000_000_000_000_000)
 
 
-async def send_token_deposit(w: "BoardWallet", token: str, receiver: str, amount_base: str, memo: str = "NearDesk 1Click swap") -> Dict[str, Any]:
+async def send_token_deposit(w: "BoardWallet", token: str, receiver: str, amount_base: str, memo: str = "NearDesk 1Click swap", wrap_yocto: int = 0) -> Dict[str, Any]:
     """
     One transaction that moves `amount_base` of `token` to `receiver`, registering the receiver with the token
     first when it is not (an unregistered receiver makes ft_transfer fail AFTER burning gas: the 1Click deposit
     addresses are fresh accounts, so this matters).
+
+    `wrap_yocto` > 0 (only for wrap.near): the board turns that much of its own NEAR into wNEAR in the SAME transaction,
+    first. Every action goes to the same contract, so the whole thing is atomic: if the transfer fails, the wrap is undone.
     """
+    if wrap_yocto and token != "wrap.near":
+        return {"ok": False, "error": "Only NEAR can be wrapped on the fly."}
     need = await storage_needed(w, token, receiver)
+    need_self = await storage_needed(w, token, w.account_id) if wrap_yocto else 0
     actions = b""
     count = 0
+    if need_self:
+        actions += w.serialize_function_call_action("storage_deposit", json.dumps({"account_id": w.account_id, "registration_only": True}).encode(), 30_000_000_000_000, need_self)
+        count += 1
     if need:
         actions += w.serialize_function_call_action("storage_deposit", json.dumps({"account_id": receiver, "registration_only": True}).encode(), 30_000_000_000_000, need)
+        count += 1
+    if wrap_yocto:
+        actions += w.serialize_function_call_action("near_deposit", b"{}", 30_000_000_000_000, wrap_yocto)
         count += 1
     actions += w.serialize_function_call_action("ft_transfer", json.dumps({"receiver_id": receiver, "amount": amount_base, "memo": memo}).encode(), 30_000_000_000_000, 1)
     count += 1
     sent = await _sign_and_broadcast(w, token, actions, count)
     sent["registered_receiver"] = bool(need)
+    sent["wrapped_near"] = round(wrap_yocto / YOCTO, 6) if wrap_yocto else 0
     return sent
 
 
@@ -171,23 +184,29 @@ async def execute_approved_swap(req) -> Dict[str, Any]:
     w = wallet()
     extra = await storage_needed(w, tx["receiver_id"], deposit["deposit_address"]) / YOCTO
     status = await wallet_status(tx["receiver_id"])
-    if status["near_balance"] < MIN_GAS_NEAR + extra:
-        why = " and to register the deposit address with the token" if extra else ""
-        return finish(_refuse(
-            f"The board wallet {status['account_id']} holds {status['near_balance']} NEAR on mainnet; it needs at least {round(MIN_GAS_NEAR + extra, 5)} for gas{why}. Fund it, then approve again. Nothing was signed.",
-            "WALLET_NEEDS_GAS",
-        ))
     try:
         held = int(status.get("token_balance_base") or 0)
     except (TypeError, ValueError):
         held = 0
-    if held < int(deposit["amount_in_base"]):
+    need_base = int(deposit["amount_in_base"])
+    # NEAR is the swap's source: when the board holds too little wNEAR, it wraps the missing part of its own NEAR inside the
+    # same transaction (nothing to do by hand, and it is all-or-nothing).
+    wrap_yocto = need_base - held if (held < need_base and tx["receiver_id"] == "wrap.near") else 0
+    extra_self = (await storage_needed(w, tx["receiver_id"], w.account_id) / YOCTO) if wrap_yocto else 0
+    needed_near = MIN_GAS_NEAR + extra + extra_self + wrap_yocto / YOCTO
+    if status["near_balance"] < needed_near:
+        why = " (gas, registering the deposit address" + (", and the NEAR to wrap" if wrap_yocto else "") + ")"
+        return finish(_refuse(
+            f"The board wallet {status['account_id']} holds {status['near_balance']} NEAR on mainnet; this swap needs about {round(needed_near, 5)}{why}. Fund it, then approve again. Nothing was signed.",
+            "WALLET_NEEDS_GAS",
+        ))
+    if held < need_base and not wrap_yocto:
         return finish(_refuse(
             f"The board wallet holds {held} (base units) of {tx['receiver_id']} and the swap needs {deposit['amount_in_base']}. Fund {status['account_id']} with the token, then approve again. Nothing was signed.",
             "WALLET_NEEDS_TOKEN",
         ))
 
-    sent = await send_token_deposit(w, tx["receiver_id"], deposit["deposit_address"], deposit["amount_in_base"])
+    sent = await send_token_deposit(w, tx["receiver_id"], deposit["deposit_address"], deposit["amount_in_base"], wrap_yocto=wrap_yocto)
     if not sent.get("ok"):
         return finish(_refuse(f"The deposit transaction failed: {sent.get('error')}", "TX_FAILED"))
 
@@ -197,7 +216,8 @@ async def execute_approved_swap(req) -> Dict[str, Any]:
         "tx_hash": sent["tx_hash"],
         "explorer_url": sent["explorer_url"],
         "deposit_address": deposit["deposit_address"],
-        "output": f"Deposit sent from the board wallet. 1Click is delivering to {deposit['recipient']}.",
+        "wrapped_near": sent.get("wrapped_near", 0),
+        "output": f"Deposit sent from the board wallet" + (f" (wrapped {sent.get('wrapped_near')} NEAR into wNEAR in the same transaction)" if sent.get("wrapped_near") else "") + f". 1Click is delivering to {deposit['recipient']}.",
         "executed_at": time.time(),
     }
     try:
