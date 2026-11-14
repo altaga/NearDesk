@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { ExternalLink, Loader2, ShieldCheck, Sparkles, X } from "lucide-react";
-import { fetchApprovals, prepareIntentSwap, resolveApproval } from "../lib/api";
+import { fetchApprovals, fetchSwapStatus, prepareIntentSwap, resolveApproval } from "../lib/api";
 import { IntentPreparation } from "../lib/types";
 
 interface Props {
@@ -18,9 +18,30 @@ type Phase = "idle" | "preparing" | "review" | "sending" | "submitted" | "reject
 
 const STEPS = ["Quote", "Review", "Authorize", "Settle"];
 
+const DEST_EXPLORERS: Record<string, string> = {
+  sol: "https://solscan.io/tx/",
+  eth: "https://etherscan.io/tx/",
+  base: "https://basescan.org/tx/",
+  arb: "https://arbiscan.io/tx/",
+  btc: "https://mempool.space/tx/",
+  near: "https://nearblocks.io/txns/",
+};
+
+/** 1Click statuses, in the words the operator cares about. */
+const SETTLE_TEXT: Record<string, string> = {
+  PENDING_DEPOSIT: "Waiting for the solvers to see the deposit",
+  KNOWN_DEPOSIT_TX: "Deposit seen by the solvers",
+  PROCESSING: "Solvers are executing the swap",
+  SUCCESS: "Delivered",
+  INCOMPLETE_DEPOSIT: "Deposit smaller than the quote: not executed",
+  REFUNDED: "The swap could not be completed: refunded to the board",
+  FAILED: "The swap failed",
+};
+const SETTLE_DONE = ["SUCCESS", "REFUNDED", "FAILED", "INCOMPLETE_DEPOSIT"];
+
 /** Where the swap is, as the four stages the operator moves it through. */
-const Stepper: React.FC<{ phase: Phase }> = ({ phase }) => {
-  const at = phase === "idle" || phase === "preparing" ? 0 : phase === "review" ? 1 : phase === "sending" ? 2 : phase === "submitted" ? 3 : -1;
+const Stepper: React.FC<{ phase: Phase; delivered?: boolean }> = ({ phase, delivered }) => {
+  const at = phase === "idle" || phase === "preparing" ? 0 : phase === "review" ? 1 : phase === "sending" ? 2 : phase === "submitted" ? (delivered ? 4 : 3) : -1;
   if (at < 0) return null;
   return (
     <div className="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider">
@@ -45,6 +66,8 @@ export const SwapInline: React.FC<Props> = ({ request, prepared: initial, chainI
   const [prepared, setPrepared] = useState<IntentPreparation | null>(initial ?? null);
   const [note, setNote] = useState<string>("");
   const [tx, setTx] = useState<{ hash?: string; url?: string }>({});
+  const [settle, setSettle] = useState<{ status?: string; amount_out?: string; destination_tx?: string[] } | null>(null);
+  const [waited, setWaited] = useState(0);
 
   const fromNear = initial ? true : chainIn === "near";
 
@@ -104,10 +127,38 @@ export const SwapInline: React.FC<Props> = ({ request, prepared: initial, chainI
   };
 
   const intent = prepared?.intent;
+  const chainOut = String((intent as unknown as { quote?: { chain_out?: string } } | undefined)?.quote?.chain_out || "").toLowerCase();
+
+  // After the deposit is on chain, follow the swap until the solvers deliver (or give up on it).
+  useEffect(() => {
+    if (phase !== "submitted" || !prepared) return;
+    let alive = true;
+    const started = Date.now();
+    const tick = async () => {
+      const r = await fetchSwapStatus(prepared.approval_id);
+      if (!alive) return;
+      setWaited(Math.round((Date.now() - started) / 1000));
+      if (r?.settlement) {
+        setSettle(r.settlement);
+        if (r.settlement.status && SETTLE_DONE.includes(r.settlement.status)) {
+          clearInterval(timer);
+          onChanged?.();
+        }
+      }
+      if (Date.now() - started > 5 * 60 * 1000) clearInterval(timer);
+    };
+    const timer = setInterval(tick, 4000);
+    tick();
+    return () => {
+      alive = false;
+      clearInterval(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase, prepared]);
 
   return (
     <div className="pl-1 mt-2 flex flex-col gap-2 max-w-xl" data-testid="swap-inline">
-      <Stepper phase={phase} />
+      <Stepper phase={phase} delivered={settle?.status === "SUCCESS"} />
       {phase === "idle" || phase === "preparing" || phase === "failed" ? (
         <div className="flex items-center gap-3 flex-wrap">
           <button
@@ -167,15 +218,43 @@ export const SwapInline: React.FC<Props> = ({ request, prepared: initial, chainI
       )}
 
       {phase === "submitted" && (
-        <div className="rounded-lg border border-[#00EC97]/30 bg-[#00EC97]/5 px-3.5 py-2.5 text-[11px] font-mono text-[#B4BAC7] flex flex-col gap-1">
-          <span className="text-[#00EC97] font-semibold">Authorized. The deposit is on chain.</span>
-          <span>{note}</span>
-          {tx.url && (
-            <a href={tx.url} target="_blank" rel="noreferrer noopener" className="flex items-center gap-1 text-[#00EC97] underline underline-offset-2 w-fit">
-              Transaction {tx.hash ? `${tx.hash.slice(0, 8)}…` : ""} <ExternalLink className="w-3 h-3" />
+        <div className="rounded-lg border border-[#00EC97]/30 bg-[#00EC97]/5 px-3.5 py-3 text-[11px] font-mono text-[#B4BAC7] flex flex-col gap-2" data-testid="swap-progress">
+          <div className="flex items-center gap-2">
+            <span className="text-[#00EC97]">✓</span>
+            <span>Authorized. The deposit is on NEAR.</span>
+            {tx.url && (
+              <a href={tx.url} target="_blank" rel="noreferrer noopener" className="ml-auto flex items-center gap-1 text-[#00EC97] underline underline-offset-2">
+                NEAR tx {tx.hash ? `${tx.hash.slice(0, 8)}…` : ""} <ExternalLink className="w-3 h-3" />
+              </a>
+            )}
+          </div>
+          {note && <div className="text-[10px] text-[#7E8492] pl-5">{note}</div>}
+          <div className="flex items-center gap-2">
+            {settle?.status === "SUCCESS" ? (
+              <span className="text-[#00EC97]">✓</span>
+            ) : settle?.status && SETTLE_DONE.includes(settle.status) ? (
+              <span className="text-amber-300">!</span>
+            ) : (
+              <Loader2 className="w-3 h-3 animate-spin text-[#00EC97]" />
+            )}
+            <span className={settle?.status === "SUCCESS" ? "text-[#00EC97] font-semibold" : ""}>
+              {settle?.status ? SETTLE_TEXT[settle.status] || settle.status.replace(/_/g, " ").toLowerCase() : "Waiting for the first status from the solvers"}
+              {settle?.status === "SUCCESS" && settle.amount_out ? `: ${settle.amount_out} ${intent?.asset_out ?? ""}` : ""}
+            </span>
+            {!(settle?.status && SETTLE_DONE.includes(settle.status)) && <span className="ml-auto text-[#4C5261]">{waited}s</span>}
+          </div>
+          {(settle?.destination_tx || []).map((h) => (
+            <a
+              key={h}
+              href={`${DEST_EXPLORERS[chainOut] || DEST_EXPLORERS.near}${h}`}
+              target="_blank"
+              rel="noreferrer noopener"
+              className="flex items-center gap-1 text-[#00EC97] underline underline-offset-2 pl-5 w-fit"
+            >
+              {chainOut ? chainOut.toUpperCase() : "Destination"} tx {h.slice(0, 10)}… <ExternalLink className="w-3 h-3" />
             </a>
-          )}
-          <span className="text-[#6B7280]">Follow settlement in NEAR Hub, Chains.</span>
+          ))}
+          {intent?.recipient && <div className="text-[10px] text-[#6B7280] pl-5 break-all">Recipient: {intent.recipient}</div>}
         </div>
       )}
 

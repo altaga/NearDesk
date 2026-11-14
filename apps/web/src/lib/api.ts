@@ -233,6 +233,21 @@ export async function prepareIntentSwap(
   }
 }
 
+export interface SwapSettlement {
+  settlement?: { status?: string; amount_out?: string; destination_tx?: string[] } | null;
+  note?: string;
+}
+
+/** Where the solver network says a funded swap is (its 1Click status), read through the board. */
+export async function fetchSwapStatus(approvalId: string): Promise<SwapSettlement | null> {
+  try {
+    const res = await authedFetch(`${API_BASE}/near/intents/swaps/${approvalId}/status`, { cache: "no-store" });
+    return res.ok ? ((await res.json()) as SwapSettlement) : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function fetchApprovals(): Promise<ApprovalRequest[]> {
   try {
     const res = await authedFetch(`${API_BASE}/approvals`, { cache: "no-store" });
