@@ -352,7 +352,19 @@ export async function fetchFleetRegistry(): Promise<FleetRegistry | null> {
       };
     }
     if (!res.ok) return null;
-    return await res.json();
+    const registry: FleetRegistry = await res.json();
+    // A registered board is "online" when the cloud says its outbound link is up (not when this browser can
+    // reach the board's own address: after setup the desk never uses that address).
+    try {
+      const devs = await authedFetch("/v1/cloud/devices", { cache: "no-store", signal: AbortSignal.timeout(8000) });
+      if (devs.ok) {
+        const list: Array<{ board_id?: string; online?: boolean }> = (await devs.json()).devices || [];
+        registry.boards = registry.boards.map((b) => ({ ...b, connected: list.some((d) => d.board_id === b.board_id && d.online) }));
+      }
+    } catch {
+      /* without the cloud's answer the board simply is not shown as online */
+    }
+    return registry;
   } catch {
     return null;
   }
