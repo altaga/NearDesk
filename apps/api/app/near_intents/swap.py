@@ -544,11 +544,20 @@ class NearIntentsClient:
 
         The board holds no mainnet key. It only describes the transfer; nothing moves until the wallet signs.
         """
+        # Re-quote with the assets exactly as the operator approved them (chain included: a bare "USDC" would pick any chain).
         quote = await self.get_quote(
-            asset_in=payload["asset_in"], asset_out=payload["asset_out"], amount_in=payload["amount_in"],
+            asset_in=payload.get("asset_in_ref") or payload["asset_in"], asset_out=payload.get("asset_out_ref") or payload["asset_out"],
+            amount_in=payload["amount_in"],
             slippage_tolerance_bps=int(payload.get("quote", {}).get("slippage_bps", 50)),
             recipient=payload.get("recipient") or None, executable=True,
         )
+        # What is funded must be what was approved: same destination chain, same recipient. Otherwise nothing moves.
+        approved_chain = str((payload.get("quote") or {}).get("chain_out") or "").lower()
+        approved_to = str(payload.get("recipient") or "").strip()
+        if approved_chain and str(quote.get("chain_out") or "").lower() != approved_chain:
+            raise IntentsError(f"The final quote delivers on {quote.get('chain_out')}, but you approved {approved_chain}. Nothing was signed; ask for a new quote.")
+        if approved_to and str(quote.get("recipient") or "").strip().lower() != approved_to.lower():
+            raise IntentsError("The final quote pays a different recipient than the one you approved. Nothing was signed; ask for a new quote.")
         if quote.get("chain_in") != "near":
             raise IntentsError(f"Only swaps that start on NEAR can be signed from a NEAR wallet (this one starts on {quote.get('chain_in')}).")
         if not quote.get("deposit_address"):

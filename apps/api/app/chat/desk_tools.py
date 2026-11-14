@@ -137,6 +137,7 @@ async def request_swap_approval(asset_in: str, asset_out: str, amount_in: str, r
             "asset_in": intent["asset_in"], "asset_out": intent["asset_out"], "amount_in": intent["amount_in"],
             "expected_out": intent["expected_out"], "min_amount_out": intent["min_amount_out"],
             "recipient": intent["recipient"], "quote_id": intent["quote_id"], "quote": intent["quote"],
+            "asset_in_ref": asset_in, "asset_out_ref": asset_out,
             "requested_by": requested_by,
         },
         risk_level="high",
