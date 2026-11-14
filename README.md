@@ -2,159 +2,103 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="./logos/logo-titled-color-dark.png">
     <source media="(prefers-color-scheme: light)" srcset="./logos/logo-titled-color-light.png">
-    <img src="./logos/logo-titled-color-dark.png" alt="NearDesk Logo" width="420">
+    <img src="./logos/logo-titled-color-dark.png" alt="NearDesk" width="420">
   </picture>
 </p>
 
-# NearDesk 🟢
+# NearDesk
 
-> **The Sovereign Edge AI Operator Desk for NEAR Protocol**  
-> *Hardware-anchored agents, decentralized MPC Chain Signatures, 1Click cross-chain intents, Scoped FunctionCall fencing, and verifiable on-chain audit trails.*  
->  
-> 🌐 **Live Production Console:** [https://neardesk.vercel.app](https://neardesk.vercel.app)
+**A sovereign operator desk for edge AI hardware, owned by a NEAR account.**
 
----
+One NEAR wallet signs you in, owns your board, pays for AI, signs transactions on other chains and leaves a verifiable trail on chain. Your hardware keeps the private work; the cloud only carries traffic and billing.
 
-## 🚀 Overview
-
-**NearDesk** is an edge-native operator station designed to run directly on physical hardware (such as the **NVIDIA Jetson Orin / Nano**) or in a local edge environment.
-
-By fusing **local private compute** on physical edge nodes with **NEAR Protocol's Chain Abstraction & Agentic Stack**, NearDesk delivers true **User-Owned AI**:
-- **Sovereign Local Execution:** Shell commands, hardware diagnostics, and sensitive data processing stay strictly private on the edge node.
-- **NEAR Chain Signatures (MPC):** A single NEAR account controls and signs transactions natively for **Bitcoin, Ethereum, Solana, and Base** without cross-chain bridges or exposed private keys.
-- **NEAR Intents (1Click Cross-Chain Swaps):** The agent autonomously sources quotes and initiates swaps via the Defuse solver network.
-- **Scoped FunctionCall Key Fencing:** Mathematical boundary preventing the agent from transferring master account funds or deleting contracts under prompt injection.
-- **On-Chain Verifiable Audit Trail:** Every approved action and signature is hashed and permanently anchored into NEAR testnet blocks.
-- **Agent Economy & Peer Micropayments:** Other AI agents pay our node micro-fees in NEAR to execute private edge computations and attestation proofs.
-- **Confidential Computing (TEE):** Cloud reasoning requests routed to NEAR AI Cloud (`cloud-api.near.ai`) run inside hardware-verified Intel TDX and NVIDIA Confidential Computing enclaves.
-- **Human-in-the-Loop Approval Gates:** No shell commands, file modifications, or financial signatures can be executed without physical operator authorization in the UI.
-- **Strict Budget Ceiling:** Hard-enforced financial guardrails (metered down to the fraction of a cent) respecting a **strict \$10.00 USD budget**.
+**Console:** https://neardesk.vercel.app
 
 ---
 
-## 🏆 NEAR Hackathon Tracks Addressed
+## What it is
 
-NearDesk is built to compete as a flagship entry across three core tracks:
+NearDesk pairs a physical board (NVIDIA Jetson Orin / Nano, or the Docker emulator) with a NEAR account and gives the operator one desk to work it from anywhere:
 
-| Track | Why NearDesk is Built for This |
-|---|---|
-| **🥇 1. Privacy & Private AI** | Edge-first deployment on NVIDIA Jetson. Private data and terminal commands never touch the public internet. Cloud inference utilizes verifiable TEE hardware attestation. |
-| **🥈 2. AI Security & Defense** | Scoped FunctionCall keys restrict the agent's gas allowance on-chain. Visual Approval Gates ensure rogue or jailbroken prompts cannot execute destructive actions without operator consent. |
-| **🥉 3. Agent Economy & Unstoppable DeFi** | The edge node holds multi-chain balances (BTC/ETH/SOL) via NEAR Chain Signatures, performs 1Click Intent swaps, and earns NEAR by providing paid edge services to other agents. |
+- **Chat with Nova**, the board's agent. It runs tools on the device: shell, files, jobs, hardware telemetry.
+- **Approval Gate.** Anything that runs a command, changes an existing file, signs or swaps waits for the operator's approval in the UI.
+- **Terminal, files and jobs** on the board, through the browser.
+- **Fleet.** Pair, list and manage several boards under one account.
+- **NEAR hub.** Chain Signatures addresses (Bitcoin, Ethereum, Solana, Base), NEAR Intents swaps, key report, audit trail, agent earnings and DID.
+- **AI credit per account.** Each account has its own credit, allocated by the board owner.
 
----
+## How to use it
 
-## 🏛️ System Architecture
+1. **Open the console** at https://neardesk.vercel.app and sign in with a NEAR wallet. Sign-in is a NEP-413 message signature, and the key must be a FullAccess key on chain.
+2. **Pair your board, once.** During local setup the board shows a short code. Enter it in the console while signed in. The board is bound to your account and receives its device token.
+3. **From then on, everything is online.** The board only dials out to the cloud relay. It opens no inbound port, so it needs no port forwarding, VPN or public IP. Open the console from any browser and the board is there.
+4. **Work the desk.** Talk to Nova, open the terminal, review pending approvals, check telemetry, manage the fleet.
+5. **Fund the AI.** The board owner allocates AI credit to accounts from the budget card. New accounts start with none.
+6. **Fund the board's wallet only if you want swaps.** Each board has its own NEAR wallet (its identity key). Put in only what you accept to risk; every swap needs your approval and is capped per swap.
+
+## How it works
 
 ```mermaid
-flowchart TD
-    subgraph OperatorDesk["NearDesk Operator Console (Next.js 14)"]
-        UI["Swiss-Engineered Dark UI (#00EC97)"]
-        TelemetryBar["Jetson Hardware & Thermal Telemetry"]
-        CSCard["NEAR Chain Signatures Console (BTC/ETH/SOL)"]
-        IntentCard["1Click Intents Swap Engine (Defuse)"]
-        FencingCard["Scoped FunctionCall Key Fencing"]
-        AuditCard["On-Chain Verifiable Audit Trail"]
-        EconomyCard["Agent Economy Peer Micropayments"]
-        GateModal["Human-in-the-Loop Approval Gate"]
+flowchart LR
+    Browser["Browser<br/>NearDesk console (Vercel)"] -->|"/v1/*"| Worker
+    subgraph Cloudflare["NearDesk Cloud (Cloudflare)"]
+        Worker["Worker"] --> DO["Durable Object relay"]
+        Worker --> D1[("D1: credits, devices")]
+        Worker --> Gateway["AI gateway"]
     end
-
-    subgraph EdgeNode["Physical Edge Station (NVIDIA Jetson / Host Node)"]
-        FastAPI["NearDesk Core API (Port 8000)"]
-        OllamaLocal["Local Edge LLM (Private & Sovereign)"]
-        BudgetGuard["Budget Guardrail (Strict $10.00 Limit)"]
-        LocalTools["Shell / File / Hardware Drivers"]
-    end
-
-    subgraph NEARProtocol["NEAR Protocol & Decentralized Stack"]
-        MPC["v1.signer (MPC Multi-Chain Signer)"]
-        Intents["NEAR Intents / Defuse Solver Network"]
-        NEARCloud["NEAR AI Cloud (TEE Verifiable Ingestion)"]
-        AuditLedger["NEAR On-Chain Blocks (Audit Trail)"]
-        AgentRegistry["NEAR Agent Registry & DID"]
-    end
-
-    UI <--> FastAPI
-    FastAPI --> LocalTools
-    FastAPI --> BudgetGuard
-    BudgetGuard --> NEARCloud
-    FastAPI --> MPC
-    FastAPI --> Intents
-    FastAPI --> AuditLedger
-    FastAPI --> AgentRegistry
-    LocalTools -.-> GateModal
+    DO <-->|"outbound WebSocket"| Board["Board (Jetson / emulator)<br/>FastAPI + agent"]
+    Gateway --> NEARAI["NEAR AI Cloud (TEE)"]
+    Board --> MPC["NEAR Chain Signatures"]
+    Board --> Intents["NEAR Intents"]
+    Board --> Registry["Hardware registry contract"]
 ```
 
----
+- **The cloud holds the AI key and the ledger, never the board.** The board sends a tier (`light`, `smart`, `heavy`) and the operator's signed session; the Worker picks the model, charges the account and the desk ceiling, and returns the completion. Spend is integer micro-USD in D1, one conditional SQL statement per rule, so concurrent calls cannot overspend.
+- **The cloud decides who reaches a board:** only the account that claimed it. The board re-verifies the operator's signed session itself.
+- **A board's identity is its own key.** Each board generates an Ed25519 key on first boot and never exports it. Its DID is `did:near:<hex of that key>`, controlled by the owner's wallet.
+- **The link between board and owner lives on chain.** The registry contract accepts a registration only when the board and the owner's wallet (NEP-413) both sign the same declaration. Anyone can re-verify it from the chain alone.
+- **What the desk says about the chain is read from the chain.** Addresses come from the MPC signer, audit entries are `anchored` only with a real transaction, and unreadable telemetry is `null`, never a plausible constant.
+- **TEE is verified, not assumed.** The cloud fetches attestation for a fresh nonce, checks the TDX binding, has the quote verified and checks NVIDIA's GPU tokens. A tier without attestation is reported as not confidential.
 
-## ⚡ Quickstart
+## Security model
 
-### 1. Prerequisites
-- **Node.js:** v18+ (Node 20 or 22 recommended)
-- **Python:** 3.10+
-- *(Optional)* **Docker:** for the Jetson board emulator
+| Guard | What it does |
+|---|---|
+| Approval Gate | Commands, existing-file edits, signatures and swaps wait for the operator. |
+| Fail-closed sessions | Without a real shared secret on web, cloud and board, sessions are refused. |
+| Outbound-only boards | No inbound connection and no direct browser-to-board path. |
+| Per-board wallet limits | One approval is one swap, capped per swap, only if the wallet holds the token and gas. |
+| Scoped access key | The board carries only a FunctionCall key for registry methods, with a small gas allowance. |
+| Hard AI ceiling | The desk ceiling bounds all AI spend; the owner is bounded by it too. |
+| Real audit trail | Entries are hashed and anchored in NEAR blocks. |
 
-### 2. Configure Secrets
-Copy the template and fill in your API key:
-```bash
-cp secrets.env.example secrets.env
-```
+## Network
 
-Edit `secrets.env`:
-```env
-NEARAI_API_KEY=sk-...
-NEARAI_BASE_URL=https://cloud-api.near.ai/v1
-NEAR_MAX_BUDGET_USD=10.00
-NEAR_NETWORK=testnet
-NEAR_ACCOUNT_ID=your-account.testnet
-```
+Production runs on **NEAR mainnet**. The hardware registry is deployed at
+`8f34aef046575250c7bcbb607e8f53588c615e80d916b8b915c6a060221c03a8`. A single switch (`NEAR_NETWORK`) selects the RPC, the MPC signer and the registry contract.
 
-### 3. Start NearDesk API (Backend)
-```bash
-cd apps/api
-pip install -r requirements.txt
-uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
-```
-API docs available at: `http://localhost:8000/docs`
+## Repository
 
-### 4. Start NearDesk Web Console (Frontend)
-```bash
-cd apps/web
-npm install
-npm run dev
-```
-Open [http://localhost:3000](http://localhost:3000) to access the operator console.
+| Path | What |
+|---|---|
+| `apps/web` | Next.js desk, wallet sign-in routes and proxies to the cloud. |
+| `apps/api` | FastAPI board API: tools, approvals, files, jobs, chat sessions, chain signatures, intents, cloud link. |
+| `apps/cloud` | Cloudflare Worker, D1 and Durable Object relay: AI gateway, credit ledger, pairing, devices, attestation. |
+| `apps/board-agent` | Outbound agent on the board. |
+| `apps/board-emu` | Docker fake boards. |
+| `contracts/hardware_registry` | NEAR contract for the on-chain hardware registry. |
+| `contracts/registry_core` | The registry rules, without a NEAR runtime, tested with real Ed25519. |
+| `docs` | [Architecture](docs/ARCHITECTURE.md), [API](docs/API.md), [project context](docs/CONTEXT.md). |
+| `AGENTS.md` | The contract for any AI agent working in this repo. |
 
-### 5. Run API Test Suite
-```bash
-cd apps/api
-python -m pytest tests -q
-```
-*(7 tests passing: Telemetry, Multi-Chain Derivations, Budget Ceiling, Approval Gates, FunctionCall Key Fencing, Audit Trail, Agent Economy).*
+## Built with
 
-### 6. (Optional) Run the Jetson Board Emulator
-Simulate a physical Jetson Orin board inside Docker:
-```bash
-npm run emu:up
-```
+NEAR AI Cloud, NEAR Chain Signatures, NEAR Intents, NEAR DID and a NEAR smart contract in Rust; Cloudflare Workers, D1 and Durable Objects; FastAPI; Next.js on Vercel; NVIDIA Jetson.
 
----
+## Hackathon tracks
 
-## 🛠️ Built With
+**Privacy and Private AI** · **AI Security and Defense** · **Agent Economy and Unstoppable DeFi**
 
-- **AI Ingestion:** [NEAR AI Cloud](https://cloud.near.ai) (OpenAI-compatible TEE endpoints).
-- **Multi-Chain Execution:** [NEAR Chain Signatures](https://near.org) (`v1.signer-prod.testnet`).
-- **Cross-Chain Settlement:** [NEAR Intents & Defuse](https://near-intents.org).
-- **Backend:** FastAPI, Python 3.11, Pydantic, HTTPX.
-- **Frontend:** Next.js 14, Tailwind CSS, Lucide Icons (Swiss dark industrial aesthetic).
-- **Edge Deployment:** NVIDIA Jetson Linux (L4T / Tegra), Docker Compose.
+## License
 
----
-
-## 🔒 Security & Guardrails
-
-- **Zero Unsigned Operations:** All foreign transactions are signed through decentralized MPC nodes.
-- **Mathematical Key Fencing:** Agent uses a Scoped FunctionCall Access Key limited to 2.5 NEAR gas allowance and restricted contracts (`v1.signer`, `intents.near`).
-- **Physical Approval Gates:** High-risk actions (executing shell scripts or broadcasting cross-chain swaps) generate interactive tickets that require manual confirmation.
-- **Cryptographic Audit Trail:** Approved operations generate SHA-256 receipts permanently anchored on NEAR testnet.
-- **Budget Lock:** Cloud calls are instantly frozen once the \$10 budget threshold is reached, falling back to 100% local edge processing.
+Apache-2.0. See [LICENSE](LICENSE).
