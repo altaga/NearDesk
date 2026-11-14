@@ -297,7 +297,7 @@ export const ChatStream: React.FC<ChatStreamProps> = ({
 
               {/* A quote can be turned into an approval card: nothing moves until the operator approves it there */}
               {msg.tools?.map((t, idx) => {
-                const out = t.output as { ok?: boolean; chain_in?: string; request?: { asset_in: string; asset_out: string; amount_in: string } } | undefined;
+                const out = t.output as { ok?: boolean; chain_in?: string; request?: { asset_in: string; asset_out: string; amount_in: string; recipient?: string } } | undefined;
                 if (t.tool !== "near_intent_quote" || !out?.ok || !out.request) return null;
                 const key = `${msg.id}-exec-${idx}`;
                 const state = swapState[key];
@@ -308,7 +308,7 @@ export const ChatStream: React.FC<ChatStreamProps> = ({
                       disabled={!fromNear || state === "busy" || state === "done"}
                       onClick={async () => {
                         setSwapState((s) => ({ ...s, [key]: "busy" }));
-                        const res = await prepareIntentSwap(out.request!.asset_in, out.request!.asset_out, out.request!.amount_in);
+                        const res = await prepareIntentSwap(out.request!.asset_in, out.request!.asset_out, out.request!.amount_in, out.request!.recipient);
                         setSwapState((s) => ({ ...s, [key]: res ? "done" : "failed" }));
                         if (res) onApprovalUpdate?.();
                       }}

@@ -217,13 +217,14 @@ export async function fetchIntentQuote(assetIn: string, assetOut: string, amount
 export async function prepareIntentSwap(
   assetIn: string,
   assetOut: string,
-  amountIn: string
+  amountIn: string,
+  recipient?: string
 ): Promise<IntentPreparation | null> {
   try {
     const res = await authedFetch(`${API_BASE}/near/intents/prepare`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ asset_in: assetIn, asset_out: assetOut, amount_in: amountIn }),
+      body: JSON.stringify({ asset_in: assetIn, asset_out: assetOut, amount_in: amountIn, ...(recipient ? { recipient } : {}) }),
     });
     if (!res.ok) return null;
     return (await res.json()) as IntentPreparation;

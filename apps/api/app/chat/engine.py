@@ -319,8 +319,11 @@ class ChatEngine:
             if not m:
                 return None
             amount, asset_in, asset_out = m.group(1).replace(",", "."), m.group(2), m.group(3)
+            # a recipient on the destination chain, when the operator gave one (0x address, or "recipient <address>")
+            rm = _re.search(r"(0x[0-9a-fA-F]{40})", prompt) or _re.search(r"recipient[:\s]+([A-Za-z0-9._-]{20,})", prompt, _re.I)
+            recipient = rm.group(1) if rm else ""
             try:
-                q = await near_intents.get_quote(asset_in, asset_out, amount)
+                q = await near_intents.get_quote(asset_in, asset_out, amount, recipient=recipient or None)
             except IntentsError as exc:
                 content = (
                     "### Swap quote\n\n"
@@ -349,7 +352,7 @@ class ChatEngine:
                 f"- **Quote:** `{str(q.get('quote_id'))[:8]}`\n\n"
                 "Nothing has moved. Ask me to prepare it and it goes to the approval card for you to authorize."
             )
-            output = {**q, "request": {"asset_in": asset_in, "asset_out": asset_out, "amount_in": amount}}
+            output = {**q, "request": {"asset_in": asset_in, "asset_out": asset_out, "amount_in": amount, "recipient": recipient}}
             return {"content": content, "tools": [{"tool": "near_intent_quote", "output": output}]}
 
         return None
