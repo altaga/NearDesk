@@ -356,6 +356,10 @@ async def dispatch_tool(name: str, arguments: Dict[str, Any], session_token: Opt
         return await browser_runtime.execute_action(action=str(arguments.get("action", "")), url=None, selector=arguments.get("selector"), text=arguments.get("text"))
 
     elif name == "near_swap_prepare":
+        dest = str(arguments.get("asset_out", "")).strip()
+        if "@" not in dest and dest.upper() not in ("NEAR", "WNEAR", ""):
+            # a bare symbol silently picks one chain (USDC lands on Arbitrum): make the agent name the chain
+            return {"ok": False, "error": f"Name the destination chain: {dest}@sol for Solana, {dest}@base for Base, {dest}@arb for Arbitrum, {dest}@eth for Ethereum. Nothing was prepared."}
         try:
             return await request_swap_approval(
                 arguments.get("asset_in", ""), arguments.get("asset_out", ""), str(arguments.get("amount_in", "")),

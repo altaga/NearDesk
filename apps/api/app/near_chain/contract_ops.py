@@ -241,7 +241,7 @@ async def _sign_and_broadcast(
         "outcome": outcome,
         "error": error_text,
         "tx_hash": tx_hash,
-        "explorer_url": f"{base_exp}/txs/{tx_hash}" if tx_hash else "",
+        "explorer_url": f"{base_exp}/txns/{tx_hash}" if tx_hash else "",
         "account_id": client.account_id,
         "receiver_id": receiver_id,
         "receipt": result,
