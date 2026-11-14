@@ -21,6 +21,10 @@ export const FleetPane: React.FC<FleetPaneProps> = ({ onOpenPairing, account, re
   const [pairingStatus, setPairingStatus] = useState<BoardPairingStatus | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
 
+  // Only boards that answered AND are not already in the registry (a claimed board is not "discovered" again).
+  const registered = (n: DiscoveredNode) => !!registry?.boards.some((b) => (n.board_id && b.board_id === n.board_id) || b.endpoint === n.url);
+  const unregistered = nodes.filter((n) => n.reachable && !registered(n));
+
   const loadFleet = async () => {
     setLoading(true);
     const [discovered, status] = await Promise.all([
@@ -226,7 +230,10 @@ export const FleetPane: React.FC<FleetPaneProps> = ({ onOpenPairing, account, re
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 overflow-y-auto pr-0.5">
-              {nodes.map((node, idx) => (
+              {unregistered.length === 0 && (
+                <div className="text-[11px] text-[#555C6E] font-mono col-span-full py-2">No other boards found nearby.</div>
+              )}
+              {unregistered.map((node, idx) => (
                 <div
                   key={idx}
                   className={`border rounded p-2.5 flex items-center justify-between transition-colors ${

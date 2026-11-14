@@ -16,8 +16,7 @@ PAIRING_FILE = settings.DATA_DIR / "pairing_state.json"
 REGISTRY_FILE = settings.DATA_DIR / "fleet_registry.json"
 
 KNOWN_TARGETS = [
-    {"type": "usb_gadget", "url": "http://192.168.55.1:8800", "label": "Jetson USB Gadget Link"},
-    {"type": "local_node", "url": "http://127.0.0.1:8000", "label": "Jetson Nano (Docker emulator)"}
+    {"type": "local_node", "url": "http://127.0.0.1:8000", "label": "This board"}
 ]
 
 class BoardPairingManager:

@@ -373,21 +373,16 @@ export async function fetchFleetRegistry(): Promise<FleetRegistry | null> {
 export const LOCAL_EMU_TARGETS = [
   { url: "http://127.0.0.1:8000", label: "Jetson Nano (this computer)", type: "local_node" },
   { url: "http://192.168.55.1:8000", label: "Jetson (USB cable)", type: "usb_gadget" },
-  { url: "http://192.168.55.1:8800", label: "Jetson USB Gadget Link", type: "usb_gadget" },
 ];
 
+/**
+ * Boards this browser can reach right now, found by asking each known local address directly. Only the browser can
+ * answer this (a board's own idea of "who is nearby" says nothing about the person's network), and only during setup:
+ * once a board is paired the desk reaches it through the cloud.
+ */
 export async function discoverNodes(): Promise<DiscoveredNode[]> {
-  let backendNodes: DiscoveredNode[] = [];
-  try {
-    const res = await authedFetch(`${API_BASE}/pair/discover`, { cache: "no-store" });
-    if (res.ok) {
-      backendNodes = await res.json();
-    }
-  } catch {
-    // Backend discover failed or offline
-  }
-
-  // Client-side direct probing for local Docker emulators & USB links
+  const backendNodes: DiscoveredNode[] = [];
+  // Client-side direct probing of the local addresses
   if (typeof window !== "undefined") {
     const localProbes = await Promise.all(
       LOCAL_EMU_TARGETS.map(async (target) => {
