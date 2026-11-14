@@ -15,7 +15,7 @@ export interface WalletSession {
   public_key: string;
   signature: string;
   token: string;
-  role: "operator_owner" | "guest_fenced";
+  role: "operator_owner" | "guest_fenced" | "judge_readonly";
   fencing_mode: string;
   verified_at: number;
   connected_at: number;

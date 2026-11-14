@@ -27,6 +27,10 @@ NearDesk pairs a physical board (NVIDIA Jetson Orin / Nano, or the Docker emulat
 - **NEAR hub.** Chain Signatures addresses (Bitcoin, Ethereum, Solana, Base), NEAR Intents swaps, key report, audit trail, agent earnings and DID.
 - **AI credit per account.** Each account has its own credit, allocated by the board owner.
 
+## Try it without a wallet or a board
+
+Open **https://neardesk.vercel.app/judging**. One click gives you a read-only evaluator desk on a live demo board: browse its telemetry, files, jobs and chat history, and ask Nova questions (AI credit for evaluators is set by the board owner). The evaluator session cannot run commands, write files, approve actions, pair boards, swap or move credit, and it expires after two hours.
+
 ## How to use it
 
 1. **Open the console** at https://neardesk.vercel.app and sign in with a NEAR wallet. Sign-in is a NEP-413 message signature, and the key must be a FullAccess key on chain.

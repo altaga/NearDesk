@@ -10,6 +10,7 @@ export type DeviceRow = {
   hostname: string | null;
   token_hash: string | null;
   remote_enabled: number;
+  demo: number;
   connected_at: number | null;
   disconnected_at: number | null;
   created_at: number;
@@ -23,6 +24,7 @@ export type DeviceView = {
   owner_account: string;
   online: boolean;
   remote_enabled: boolean;
+  demo: boolean;
   last_seen: number | null;
   created_at: number;
 };
@@ -37,6 +39,7 @@ export function deviceView(row: DeviceRow): DeviceView {
     owner_account: row.owner_account,
     online,
     remote_enabled: !!row.remote_enabled,
+    demo: !!row.demo,
     last_seen: (online ? row.connected_at : row.disconnected_at) ?? null,
     created_at: row.created_at,
   };
@@ -57,6 +60,27 @@ export async function ownedDevice(env: Env, account: string, id: string): Promis
   const row = await env.DB.prepare("SELECT * FROM devices WHERE id = ?1 AND owner_account = ?2").bind(id, account).first<DeviceRow>();
   if (!row) throw new HttpError(404, "device_not_found", "No such board on this account.");
   return row;
+}
+
+/** Boards their owners opened to evaluators. Never includes who owns them beyond the public view. */
+export async function listDemoDevices(env: Env): Promise<DeviceView[]> {
+  const { results } = await env.DB.prepare("SELECT * FROM devices WHERE demo = 1 ORDER BY created_at").all<DeviceRow>();
+  return results.map(deviceView);
+}
+
+export async function demoDevice(env: Env, requested: string | null): Promise<DeviceRow> {
+  const row = requested
+    ? await env.DB.prepare("SELECT * FROM devices WHERE id = ?1 AND demo = 1").bind(requested).first<DeviceRow>()
+    : await env.DB.prepare("SELECT * FROM devices WHERE demo = 1 ORDER BY COALESCE(connected_at, 0) DESC, created_at DESC LIMIT 1").first<DeviceRow>();
+  if (!row) throw new HttpError(404, "no_demo_board", "No demo board is open to evaluators right now.");
+  return row;
+}
+
+/** The owner opens or closes one of their boards to evaluators. */
+export async function setDemo(env: Env, account: string, id: string, enabled: boolean): Promise<DeviceView> {
+  const device = await ownedDevice(env, account, id);
+  await env.DB.prepare("UPDATE devices SET demo = ?2 WHERE id = ?1").bind(device.id, enabled ? 1 : 0).run();
+  return deviceView({ ...device, demo: enabled ? 1 : 0 });
 }
 
 export async function listDevices(env: Env, account: string): Promise<DeviceView[]> {

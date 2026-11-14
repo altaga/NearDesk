@@ -106,6 +106,7 @@ export function issueSessionToken(params: {
   role?: string;
   isOwner?: boolean;
   network?: string;
+  ttlSeconds?: number;
 }): string {
   const now = Math.floor(Date.now() / 1000);
   const payload: SessionPayload = {
@@ -115,7 +116,7 @@ export function issueSessionToken(params: {
     is_owner: params.isOwner ?? false,
     network: params.network ?? "testnet",
     iat: now,
-    exp: now + SESSION_TTL_SECONDS,
+    exp: now + (params.ttlSeconds ?? SESSION_TTL_SECONDS),
   };
   const body = b64e(Buffer.from(canonicalPayload(payload), "utf8"));
   const sig = b64e(createHmac("sha256", authSecret()).update(body).digest());

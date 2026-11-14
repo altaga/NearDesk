@@ -101,3 +101,16 @@ def verify_session_token(token: str) -> Optional[Dict[str, Any]]:
     if int(payload.get("exp", 0)) < int(time.time()):
         return None
     return payload
+
+
+# The evaluator session the desk's /judging path mints: read-only, demo boards only.
+JUDGE_ROLE = "judge_readonly"
+
+
+def is_judge_payload(payload: Optional[Dict[str, Any]]) -> bool:
+    return bool(payload) and payload.get("role") == JUDGE_ROLE
+
+
+def is_judge_token(token: Optional[str]) -> bool:
+    """True when the token is an authentic evaluator session."""
+    return is_judge_payload(verify_session_token(token or ""))

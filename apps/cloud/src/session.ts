@@ -66,6 +66,26 @@ export async function requireSession(req: Request, env: Env): Promise<Session> {
   return session;
 }
 
+/** Role of the evaluator session minted by the desk's /judging path: read-only, on demo boards only. */
+export const JUDGE_ROLE = "judge_readonly";
+export const isJudge = (session: Session): boolean => session.role === JUDGE_ROLE;
+
+/** Judges look and ask; they never pair, unpair or configure anything. */
+export function forbidJudge(session: Session): void {
+  if (isJudge(session)) throw new HttpError(403, "judge_readonly", "Evaluator sessions are read-only.");
+}
+
+/**
+ * What a judge may send to a board: reads, and starting a chat. Everything else (files, jobs,
+ * approvals, terminal, swaps) is refused here and again by the board itself.
+ */
+export function judgeMayCall(method: string, rest: string): boolean {
+  const m = method.toUpperCase();
+  if (m === "GET" || m === "HEAD") return true;
+  if (m !== "POST") return false;
+  return rest === "chat/sessions" || /^chat\/sessions\/[A-Za-z0-9_-]{4,64}\/messages$/.test(rest);
+}
+
 export async function requireOwner(req: Request, env: Env): Promise<Session> {
   const session = await requireSession(req, env);
   if (!session.is_owner) {

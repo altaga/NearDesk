@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 from typing import Optional, Dict, Any, List
 from app.config import settings
+from app.auth.session import is_judge_token
 from app.near_ai.client import near_ai_client
 from app.near_ai.cloud import cloud_gateway, summarize_attestation
 from app.near_chain.mpc import chain_signatures
@@ -304,9 +305,19 @@ TOOL_DEFINITIONS += [
     _fn("list_vault_secrets", "List the NAMES of secrets in the board vault (never values). Commands can use them as environment variables."),
 ]
 
+# What an evaluator (judge_readonly) session may make the agent do: look, never change anything.
+_JUDGE_TOOLS = {
+    "near_derive_address", "near_intent_quote", "near_budget_status", "near_tee_attestation",
+    "get_board_metrics", "read_file", "list_files", "web_search", "work_note",
+    "list_jobs", "job_logs", "list_vault_secrets",
+}
+
 async def dispatch_tool(name: str, arguments: Dict[str, Any], session_token: Optional[str] = None, session_id: Optional[str] = None) -> Dict[str, Any]:
     """Execute tool call or route through approval gate."""
-    
+
+    if name not in _JUDGE_TOOLS and is_judge_token(session_token):
+        return {"ok": False, "error": "This evaluator session is read-only: the desk can look and answer, but it will not change anything."}
+
     if name == "near_derive_address":
         chain = arguments.get("chain", "ethereum")
         path = arguments.get("derivation_path", "1")

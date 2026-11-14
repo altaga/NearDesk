@@ -1,6 +1,9 @@
 import asyncio
+import re
 from fastapi import FastAPI, HTTPException, Header, Body, Request, Response, Query, WebSocket, WebSocketDisconnect, Depends
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from app.auth.session import is_judge_token
 from app.near_ai.cloud import cloud_gateway
 from app.chat.desk_tools import request_swap_approval, propose_job
 from app.near_chain.swap_exec import execute_approved_swap, wallet_status
@@ -61,6 +64,19 @@ app.add_middleware(
     allow_headers=["*"],
     allow_private_network=True,
 )
+
+# An evaluator session (the desk's /judging path) may look and start a chat, nothing else. The
+# cloud refuses the same calls before they reach the board; this is the board's own check.
+_JUDGE_POST = re.compile(r"^/v1/chat/sessions(/[A-Za-z0-9_-]{4,64}/messages)?$")
+
+@app.middleware("http")
+async def judge_readonly_guard(request: Request, call_next):
+    if request.method not in ("GET", "HEAD", "OPTIONS"):
+        auth = request.headers.get("authorization") or ""
+        if auth.lower().startswith("bearer ") and is_judge_token(auth.split(" ", 1)[1].strip()):
+            if not (request.method == "POST" and _JUDGE_POST.match(request.url.path)):
+                return JSONResponse({"detail": "Evaluator sessions are read-only."}, status_code=403)
+    return await call_next(request)
 
 app.include_router(vault_router)
 app.include_router(brains_router)

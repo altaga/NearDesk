@@ -1,8 +1,8 @@
-import { DeviceRow, isOwnerAccount, listDevices, ownedDevice, pickDevice, requireDevice, unlinkDevice } from "../devices/service";
+import { DeviceRow, demoDevice, isOwnerAccount, listDemoDevices, listDevices, ownedDevice, pickDevice, requireDevice, setDemo, unlinkDevice } from "../devices/service";
 import { Env } from "../env";
 import { HttpError, json } from "../http";
 import { Router } from "../router";
-import { requireSession } from "../session";
+import { Session, forbidJudge, isJudge, judgeMayCall, requireOwner, requireSession } from "../session";
 import { FORWARD_REQUEST_HEADERS } from "./protocol";
 
 const RETRY_STATUSES = new Set([502, 503]);
@@ -36,7 +36,11 @@ function forwardToBoard(env: Env, device: DeviceRow, req: Request, rest: string)
   });
 }
 
-async function relay(env: Env, device: DeviceRow, req: Request, rest: string): Promise<Response> {
+async function relay(env: Env, device: DeviceRow, req: Request, rest: string, session?: Session): Promise<Response> {
+  if (session && isJudge(session)) {
+    if (!device.demo) throw new HttpError(404, "no_demo_board", "No demo board is open to evaluators right now.");
+    if (!judgeMayCall(req.method, rest)) throw new HttpError(403, "judge_readonly", "Evaluator sessions are read-only.");
+  }
   if (!device.remote_enabled) throw new HttpError(423, "remote_disabled", "Remote access is disabled for this board.");
   const first = await forwardToBoard(env, device, req, rest);
   if (!safeToRetry(req.method) || !RETRY_STATUSES.has(first.status)) return first;
@@ -58,14 +62,28 @@ export function relayRoutes(router: Router<Env>): void {
   /** The operator's boards and whether each is online. */
   router.get("/v1/devices", async (req, env) => {
     const session = await requireSession(req, env);
-    return json({ devices: await listDevices(env, session.sub) });
+    return json({ devices: isJudge(session) ? await listDemoDevices(env) : await listDevices(env, session.sub) });
   });
 
   /** Unpair a board. It must be paired again to be reachable. */
   router.delete("/v1/devices/:id", async (req, env, _ctx, { id }) => {
     const session = await requireSession(req, env);
+    forbidJudge(session);
     await unlinkDevice(env, session.sub, id);
     return json({ ok: true });
+  });
+
+  /** Owner: open or close a board to read-only evaluators (the desk's /judging path). */
+  router.put("/v1/devices/:id/demo", async (req, env, _ctx, { id }) => {
+    const owner = await requireOwner(req, env);
+    let body: { enabled?: unknown } = {};
+    try {
+      body = await req.json();
+    } catch {
+      /* rejected below */
+    }
+    if (typeof body.enabled !== "boolean") throw new HttpError(422, "missing_field", "enabled (true or false) is required.");
+    return json({ device: await setDemo(env, owner.sub, id, body.enabled) });
   });
 
   /** Whether an account owns a paired board. The web app uses it when issuing a session. */
@@ -76,13 +94,15 @@ export function relayRoutes(router: Router<Env>): void {
   /** Everything under the board's own API, for the account's default board. */
   router.any("/v1/relay/*", async (req, env, _ctx, { rest }) => {
     const session = await requireSession(req, env);
-    const device = await pickDevice(env, session.sub, req.headers.get("x-desk-device"));
-    return relay(env, device, req, rest);
+    const requested = req.headers.get("x-desk-device");
+    const device = isJudge(session) ? await demoDevice(env, requested) : await pickDevice(env, session.sub, requested);
+    return relay(env, device, req, rest, session);
   });
 
   /** The same, for a specific board of the account. */
   router.any("/v1/devices/:id/relay/*", async (req, env, _ctx, { id, rest }) => {
     const session = await requireSession(req, env);
-    return relay(env, await ownedDevice(env, session.sub, id), req, rest);
+    const device = isJudge(session) ? await demoDevice(env, id) : await ownedDevice(env, session.sub, id);
+    return relay(env, device, req, rest, session);
   });
 }
