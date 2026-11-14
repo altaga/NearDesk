@@ -231,7 +231,7 @@ class ChatEngine:
         content = content.strip()
         if not content:
             content = self._format_tool_results_summary(tool_executions)
-        if stopped_for == "awaiting_approval":
+        if stopped_for == "awaiting_approval" and not any(t.get("tool") == "near_swap_prepare" for t in tool_executions):
             content = (content + "\n\n" if content else "") + "This needs your approval before it runs. Review it in the approvals panel."
         elif stopped_for in REFUSAL_CODES:
             content = (content + "\n\n" if content else "") + "(I could not continue: this account has no AI budget left for another step.)"
