@@ -63,6 +63,9 @@ const QUICK_ACTIONS = [
   "Inspect NEAR AI budget status"
 ];
 
+// four lines of 18px each; longer input scrolls inside the box
+const INPUT_MAX_PX = 72;
+
 export const ChatStream: React.FC<ChatStreamProps> = ({
   onBudgetUpdate,
   onApprovalUpdate,
@@ -73,6 +76,14 @@ export const ChatStream: React.FC<ChatStreamProps> = ({
   const [progress, setProgress] = useState<string>("");
   const pollGen = useRef(0);
   const [input, setInput] = useState<string>("");
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  // grow with the text up to four lines, then scroll inside the box
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, INPUT_MAX_PX)}px`;
+  }, [input]);
   const [loading, setLoading] = useState<boolean>(false);
   const [tier, setTier] = useState<ChatTier>("light");
   const [caps, setCaps] = useState<BoardCapabilities | null>(null);
@@ -398,12 +409,14 @@ export const ChatStream: React.FC<ChatStreamProps> = ({
         </div>
         <div className="relative flex items-center bg-[#101217] border border-[#1E222A] focus-within:border-[#00EC97]/50 rounded-lg p-2 transition-colors">
           <textarea
+            ref={inputRef}
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={handleKeyDown}
             placeholder="Instruct Nova (e.g. 'Derive Solana address', 'Quote 2.5 SOL to NEAR')..."
             rows={1}
-            className="w-full bg-transparent text-xs text-[#EDEDEF] placeholder-[#505666] focus:outline-none resize-none font-sans pr-10"
+            style={{ lineHeight: "18px", maxHeight: `${INPUT_MAX_PX}px` }}
+            className="w-full bg-transparent text-xs text-[#EDEDEF] placeholder-[#505666] focus:outline-none resize-none font-sans pr-10 overflow-y-auto"
           />
           <button
             onClick={() => handleSend()}
