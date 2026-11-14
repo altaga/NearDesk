@@ -228,6 +228,25 @@ class NearIntentsClient:
             return None
         return format(value.normalize(), "f")
 
+    def _configured_recipient(self, blockchain: str) -> str:
+        family = CHAIN_FAMILY_BY_BLOCKCHAIN.get((blockchain or "").lower())
+        return {
+            "NEAR": settings.NEAR_INTENTS_RECIPIENT,
+            "EVM": settings.NEAR_INTENTS_RECIPIENT_EVM,
+            "SOL": settings.NEAR_INTENTS_RECIPIENT_SOL,
+            "BTC": settings.NEAR_INTENTS_RECIPIENT_BTC,
+        }.get(family or "", "") or ""
+
+    async def _board_address_on(self, blockchain: str) -> str:
+        """The board's own address on `blockchain`, derived on chain (empty when that chain has no derivation)."""
+        mapped = {"sol": "solana", "eth": "ethereum", "base": "base", "arb": "arbitrum", "btc": "bitcoin"}.get((blockchain or "").lower())
+        if not mapped:
+            return ""
+        from app.near_chain.mpc import chain_signatures
+
+        res = await chain_signatures.derive_address(mapped, "1")
+        return str(res.get("derived_address") or "")
+
     def resolve_recipient(
         self, recipient: Optional[str] = None, destination_chain: str = "near"
     ) -> str:
@@ -318,9 +337,13 @@ class NearIntentsClient:
                     break
 
                 try:
-                    recipient_id = self.resolve_recipient(
-                        recipient, str(destination.get("blockchain", "near"))
-                    )
+                    chain_out = str(destination.get("blockchain", "near"))
+                    given = recipient
+                    if not given and not self._configured_recipient(chain_out):
+                        # Nobody named a recipient on that chain: the board's own address there (derived from its NEAR account
+                        # by the MPC signer, so the board controls it through chain signatures).
+                        given = await self._board_address_on(chain_out) or None
+                    recipient_id = self.resolve_recipient(given, chain_out)
                 except IntentsError as exc:
                     if not first_skip_error:
                         first_skip_error = str(exc)
