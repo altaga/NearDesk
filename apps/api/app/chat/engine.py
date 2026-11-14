@@ -309,31 +309,45 @@ class ChatEngine:
             )
             return {"content": content, "tools": [{"tool": "near_derive_address", "output": res}]}
 
-        # Intents quote
+        # Intents quote: answered here only when the message names an amount and both assets ("quote 2.5 SOL to NEAR");
+        # anything vaguer goes to the model, which can ask or use the swap tools. Never a quote for something the
+        # operator did not ask.
         if any(w in lower for w in ["quote", "swap rate", "swap 1", "swap sol", "swap near"]):
+            import re as _re
+
+            m = _re.search(r"(\d+(?:[.,]\d+)?)\s*([A-Za-z][A-Za-z0-9_]*(?:@[a-z]+)?)\s*(?:to|->|→|into|a|en)\s*([A-Za-z][A-Za-z0-9_]*(?:@[a-z]+)?)", prompt)
+            if not m:
+                return None
+            amount, asset_in, asset_out = m.group(1).replace(",", "."), m.group(2), m.group(3)
             try:
-                q = await near_intents.get_quote("SOL", "NEAR", "1")
+                q = await near_intents.get_quote(asset_in, asset_out, amount)
             except IntentsError as exc:
                 content = (
-                    "### NEAR Intents (1Click Cross-Chain Swap Quote)\n\n"
-                    f"- **Status:** the solver network did not answer\n"
+                    "### Swap quote\n\n"
+                    "- **Status:** the solver network did not answer\n"
                     f"- **Reason:** {exc}\n\n"
-                    "No price is shown because none could be read from the "
-                    "1Click solver network."
+                    "No price is shown because none could be read from the 1Click solver network."
                 )
                 return {
                     "content": content,
-                    "tools": [{"tool": "near_intent_quote", "output": {"ok": False, "error": str(exc)}}]
+                    "tools": [{"tool": "near_intent_quote", "output": {"ok": False, "error": str(exc)}}],
                 }
+
+            def num(value, places=6):
+                try:
+                    return f"{float(value):,.{places}f}".rstrip("0").rstrip(".")
+                except (TypeError, ValueError):
+                    return str(value)
+
             content = (
-                f"### NEAR Intents (1Click Cross-Chain Swap Quote)\n\n"
-                f"- **Route:** `{q['asset_in']} ({q['chain_in']}) -> {q['asset_out']} ({q['chain_out']})`\n"
-                f"- **Input:** `{q['amount_in']} {q['asset_in']}`\n"
-                f"- **Output:** `{q['amount_out']} {q['asset_out']}`\n"
-                f"- **Guaranteed Min:** `{q['min_amount_out']} {q['asset_out']}`\n"
-                f"- **USD Value:** `{q.get('amount_out_usd')}`\n"
-                f"- **Settlement Window:** `{q.get('time_estimate')}s`\n"
-                f"- **Quote Id:** `{q.get('quote_id')}`"
+                f"### Swap quote: {num(q['amount_in'])} {q['asset_in']} to {q['asset_out']}\n\n"
+                f"- **You pay:** `{num(q['amount_in'])} {q['asset_in']}` on {q['chain_in']}\n"
+                f"- **You receive:** `about {num(q['amount_out'])} {q['asset_out']}` on {q['chain_out']}\n"
+                f"- **Guaranteed minimum:** `{num(q['min_amount_out'])} {q['asset_out']}`\n"
+                f"- **Value:** `${num(q.get('amount_out_usd'), 2)}`\n"
+                f"- **Settles in:** about {q.get('time_estimate')} seconds\n"
+                f"- **Quote:** `{str(q.get('quote_id'))[:8]}`\n\n"
+                "Nothing has moved. Ask me to prepare it and it goes to the approval card for you to authorize."
             )
             return {"content": content, "tools": [{"tool": "near_intent_quote", "output": q}]}
 

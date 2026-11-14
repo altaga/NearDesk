@@ -26,13 +26,13 @@ export const BootScreen: React.FC<BootScreenProps> = ({
 
       <div className="relative flex flex-col items-center gap-5">
         {/* Logo mark with pulsing ring */}
-        <div className="relative w-14 h-14 rounded-2xl bg-[#10131A] border border-[#1E232E] flex items-center justify-center p-2.5 shadow-inner">
+        <div className="relative w-[72px] h-[72px] flex items-center justify-center">
           <img
             src="/logos/logo-symbol-color-dark.png"
             alt="NearDesk Logo"
             className="w-full h-full object-contain"
           />
-          <span className="absolute -inset-1.5 rounded-[18px] border border-[#00EC97]/20 animate-pulse pointer-events-none" />
+          <span className="absolute -inset-2 rounded-full border border-[#00EC97]/20 animate-pulse pointer-events-none" />
         </div>
 
         {/* Spinner */}

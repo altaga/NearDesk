@@ -134,7 +134,7 @@ export default function LoginPage() {
         <div className="w-full max-w-sm bg-[#0C0E13] border border-[#1B1F28] rounded-xl p-7 flex flex-col gap-6 shadow-2xl">
           {/* Header */}
           <div className="flex flex-col gap-2 text-center items-center">
-            <div className="w-12 h-12 rounded-xl bg-[#10131B] border border-[#1E232E] flex items-center justify-center p-2 mb-1 shadow-inner">
+            <div className="w-16 h-16 flex items-center justify-center mb-1">
               <img
                 src="/logos/logo-symbol-color-dark.png"
                 alt="NearDesk Logo"

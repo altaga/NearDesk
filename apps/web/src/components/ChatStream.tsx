@@ -17,6 +17,7 @@ import {
   sendToChatSession,
 } from "../lib/api";
 import { APPROVAL_RESULT_EVENT, approvalOutcomeText } from "../lib/approvalResult";
+import { Markdown } from "./Markdown";
 import { ApprovalRequest } from "../lib/types";
 
 const AUTO_TIER = { id: "auto" as ChatTier, label: "Auto", hint: "Picks the right model for each message: this board's own model when it is enough, the cloud when it is not" };
@@ -278,7 +279,7 @@ export const ChatStream: React.FC<ChatStreamProps> = ({
 
               {/* Message Body */}
               <div className={`text-xs leading-relaxed ${isUser ? "text-[#EDEDEF] pl-1" : "text-[#B4BAC7] pl-1 font-normal"}`}>
-                <div className="whitespace-pre-wrap">{msg.content}</div>
+                {isUser ? <div className="whitespace-pre-wrap">{msg.content}</div> : <Markdown text={msg.content} />}
               </div>
 
               {/* Collapsible Tools */}

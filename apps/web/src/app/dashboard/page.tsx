@@ -234,7 +234,7 @@ export default function DashboardPage() {
           <Link
             href="/"
             title="NearDesk Home Presentation"
-            className="w-8 h-8 rounded bg-[#101216] hover:bg-[#161920] border border-[#1E222A] flex items-center justify-center p-1 shadow-sm transition-colors"
+            className="w-11 h-11 flex items-center justify-center opacity-90 hover:opacity-100 hover:scale-105 transition"
           >
             <img
               src="/logos/logo-symbol-color-dark.png"
