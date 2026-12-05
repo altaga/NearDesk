@@ -4,7 +4,6 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import {
   ShieldCheck,
-  Radio,
   ArrowRight,
   Lock,
   Zap,
@@ -93,8 +92,8 @@ export default function PresentationPage() {
               </Link>
             ) : (
               <Link
-                href="/dashboard"
-                className="group flex items-center gap-1.5 rounded-lg bg-[#00EC97] px-4 py-2 text-xs font-semibold text-[#08090C] shadow-[0_8px_24px_-12px_rgba(0,236,151,0.9)] transition-colors hover:bg-[#00FFA3]"
+                href="/login"
+                className="group flex items-center gap-1.5 rounded-lg bg-[#00EC97] px-4 py-2 text-xs font-semibold text-[#08090C] shadow-[0_8px_24px_-12px_rgba(0,236,151,0.9)] transition-colors hover:bg-[#00FFA3] min-h-11"
               >
                 <span>Launch Desk</span>
                 <ChevronRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
@@ -104,29 +103,27 @@ export default function PresentationPage() {
         </div>
       </header>
 
-      <section className="relative px-6 pt-16 pb-20 max-w-6xl mx-auto flex flex-col items-center text-center">
+      <section className="relative px-6 pt-20 pb-24 max-w-6xl mx-auto flex flex-col items-center text-center min-h-[70vh] justify-center">
         <div className="absolute top-1/3 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[550px] h-[280px] bg-[#00EC97]/5 blur-[120px] pointer-events-none rounded-full" />
 
-        <div className="inline-flex items-center gap-2 px-3 py-1 bg-[#10131A] border border-[#1E232E] rounded-full text-xs font-mono text-[#00EC97] mb-6">
-          <Radio className="w-3.5 h-3.5" />
-          <span>Remote agents on outbound-only hardware</span>
-        </div>
+        <p className="text-[13px] font-semibold tracking-[0.22em] uppercase text-[#00EC97] mb-5">
+          NearDesk
+        </p>
 
         <h1 className="text-4xl md:text-5xl lg:text-6xl font-semibold tracking-tight text-[#EDEDEF] max-w-3xl leading-[1.12]">
           Run agents on real boards. Operate them from anywhere.
         </h1>
 
         <p className="mt-5 text-base md:text-lg text-[#858B99] max-w-2xl leading-relaxed">
-          Pair a Jetson once. The board dials out to a cloud relay and never opens an inbound port.
-          Your desk reaches the agent through that link—shell, files, jobs, chat—with every risky
-          action waiting in an Approval Gate.
+          Pair a Jetson once. The board dials out to a cloud relay—no inbound port—and every
+          risky action waits in an Approval Gate.
         </p>
 
         <div className="mt-8 flex flex-wrap items-center justify-center gap-3.5">
           {walletSession?.connected ? (
             <Link
               href="/dashboard"
-              className="px-5 py-2.5 bg-[#00EC97] hover:bg-[#00D687] text-[#08090C] font-semibold text-sm rounded transition-colors flex items-center gap-2"
+              className="px-5 py-2.5 bg-[#00EC97] hover:bg-[#00D687] text-[#08090C] font-semibold text-sm rounded transition-colors flex items-center gap-2 min-h-11"
             >
               <span>Open Operator Dashboard</span>
               <ArrowRight className="w-4 h-4" />
@@ -141,32 +138,6 @@ export default function PresentationPage() {
             </Link>
           )}
         </div>
-
-        <div className="mt-14 w-full grid grid-cols-2 md:grid-cols-4 gap-3 text-left">
-          <div className="p-4 bg-[#0B0D11] border border-[#171A21] rounded">
-            <span className="text-[10px] font-mono uppercase text-[#6B7280]">Path</span>
-            <div className="text-sm font-semibold text-[#EDEDEF] mt-0.5">Desk → Relay → Board</div>
-            <p className="text-[11px] text-[#717786] mt-1">Browser never dials the board directly after setup</p>
-          </div>
-
-          <div className="p-4 bg-[#0B0D11] border border-[#171A21] rounded">
-            <span className="text-[10px] font-mono uppercase text-[#6B7280]">Board posture</span>
-            <div className="text-sm font-semibold text-[#EDEDEF] mt-0.5">Outbound-only WebSocket</div>
-            <p className="text-[11px] text-[#717786] mt-1">No public IP, VPN, or inbound port required</p>
-          </div>
-
-          <div className="p-4 bg-[#0B0D11] border border-[#171A21] rounded">
-            <span className="text-[10px] font-mono uppercase text-[#6B7280]">Control</span>
-            <div className="text-sm font-semibold text-[#EDEDEF] mt-0.5">Human Approval Gate</div>
-            <p className="text-[11px] text-[#717786] mt-1">Commands, file diffs, and spends wait for you</p>
-          </div>
-
-          <div className="p-4 bg-[#0B0D11] border border-[#171A21] rounded">
-            <span className="text-[10px] font-mono uppercase text-[#6B7280]">Hardware</span>
-            <div className="text-sm font-semibold text-[#EDEDEF] mt-0.5">NVIDIA Jetson / emulator</div>
-            <p className="text-[11px] text-[#717786] mt-1">Real processes, real telemetry—nothing faked on the desk</p>
-          </div>
-        </div>
       </section>
 
       <section className="px-6 py-16 border-t border-[#13161D] bg-[#090B0E]/60">
@@ -178,6 +149,10 @@ export default function PresentationPage() {
             <h2 className="text-2xl md:text-3xl font-semibold text-[#EDEDEF] mt-1.5 tracking-tight">
               Remote agents first. NEAR as the multichain engine underneath.
             </h2>
+            <p className="mt-3 text-sm text-[#7E8492] max-w-2xl leading-relaxed">
+              Desk → relay → board. Outbound-only sockets. Human Approval Gate. Real Jetson
+              telemetry—nothing invented on the desk.
+            </p>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
