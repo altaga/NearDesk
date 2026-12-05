@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import { Check, X, ArrowRight, RefreshCw, Radio, Shield, Key } from "lucide-react";
-import { discoverNodes, claimBoard, fetchPairingStatus, getSessionToken, pairBoardToCloud } from "../lib/api";
+import { discoverNodes, claimBoard, fetchPairingStatus, getSessionTokenAsync, pairBoardToCloud } from "../lib/api";
 import {
   requestRegistryProposal,
   publishRegistry,
@@ -98,7 +98,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
       //    station publishes it in the registry contract.
       let failure = "";
       try {
-        const token = getSessionToken();
+        const token = await getSessionTokenAsync();
         const proposal = await requestRegistryProposal({
           stationUrl: selectedNode,
           boardId,

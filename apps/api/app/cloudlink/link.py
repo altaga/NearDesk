@@ -270,6 +270,10 @@ class CloudLink:
             await self._send({"t": "end", "id": rid, "error": "board_unreachable"})
         except Exception as exc:  # noqa: BLE001 - one bad request must not drop the socket
             logger.warning("relayed request %s crashed: %s", rid, exc)
+            try:
+                await self._send({"t": "end", "id": rid, "error": "board_error"})
+            except Exception:  # noqa: BLE001
+                pass
         finally:
             self._requests.pop(rid, None)
 

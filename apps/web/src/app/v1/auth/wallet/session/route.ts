@@ -88,3 +88,29 @@ export async function DELETE() {
   clearSessionCookie(res);
   return res;
 }
+
+/**
+ * POST /v1/auth/wallet/session/setup-bearer
+ *
+ * Re-hydrate an in-memory Bearer for rare cross-origin local board setup
+ * (board IP). Same-origin only; CSRF header required. Never written to storage.
+ */
+export async function POST(req: Request) {
+  if (req.headers.get("x-neardesk-requested-with") !== "desk") {
+    return NextResponse.json({ detail: "Missing desk client header." }, { status: 403 });
+  }
+  const token = bearerFromRequest(req);
+  if (!token) {
+    return NextResponse.json({ detail: "Missing operator session." }, { status: 401 });
+  }
+  const payload = verifySessionToken(token);
+  if (!payload) {
+    return NextResponse.json({ detail: "Invalid or expired operator session." }, { status: 401 });
+  }
+  return NextResponse.json({
+    token,
+    account_id: payload.sub,
+    role: payload.role,
+    expires_at: payload.exp,
+  });
+}

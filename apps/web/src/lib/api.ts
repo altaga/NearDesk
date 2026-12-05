@@ -29,7 +29,12 @@ import {
   VaultSecret,
   BrainItem,
 } from "./types";
-import { applyRefreshedSession, getMemorySessionToken, getStoredWalletSession } from "./wallet";
+import {
+  applyRefreshedSession,
+  getMemorySessionToken,
+  getStoredWalletSession,
+  hydrateMemorySessionToken,
+} from "./wallet";
 import { APPROVAL_RESULT_EVENT } from "./approvalResult";
 
 const API_BASE = typeof window !== "undefined" ? "/v1" : (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/v1");
@@ -37,11 +42,16 @@ const API_BASE = typeof window !== "undefined" ? "/v1" : (process.env.NEXT_PUBLI
 /**
  * Auth for same-origin desk calls is the HttpOnly cookie. This returns the
  * in-memory token only for rare cross-origin local setup (board IP) calls.
- * It is never read from localStorage.
+ * It is never read from localStorage. Prefer getSessionTokenAsync after reload.
  */
 export function getSessionToken(): string | null {
   if (typeof window === "undefined") return null;
   return getMemorySessionToken();
+}
+
+export async function getSessionTokenAsync(): Promise<string | null> {
+  if (typeof window === "undefined") return null;
+  return (await hydrateMemorySessionToken()) || getMemorySessionToken();
 }
 
 /**

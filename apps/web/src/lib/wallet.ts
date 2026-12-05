@@ -36,6 +36,27 @@ export function getMemorySessionToken(): string | null {
   return memorySessionToken;
 }
 
+/** Re-fill in-memory Bearer from the HttpOnly cookie for local board setup. */
+export async function hydrateMemorySessionToken(): Promise<string | null> {
+  if (memorySessionToken) return memorySessionToken;
+  try {
+    const res = await fetch("/v1/auth/wallet/session", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "X-NearDesk-Requested-With": "desk" },
+    });
+    if (!res.ok) return null;
+    const body = await res.json().catch(() => ({}));
+    if (typeof body.token === "string" && body.token) {
+      setMemorySessionToken(body.token);
+      return body.token;
+    }
+  } catch {
+    /* offline or unauthorized */
+  }
+  return null;
+}
+
 /**
  * How long to wait for the wallet extension to answer a sign-in request.
  * Without this the button stays on "Connecting..." forever if the popup is
@@ -153,18 +174,17 @@ export async function applyRefreshedSession(token: string, role: "operator_owner
   const current = getStoredWalletSession();
   if (!current) return;
   setMemorySessionToken(token);
-  try {
-    await fetch("/v1/auth/wallet/session", {
-      method: "PUT",
-      credentials: "same-origin",
-      headers: {
-        "Content-Type": "application/json",
-        "X-NearDesk-Requested-With": "desk",
-      },
-      body: JSON.stringify({ token }),
-    });
-  } catch {
-    /* cookie rotate failed; UI metadata still updates */
+  const res = await fetch("/v1/auth/wallet/session", {
+    method: "PUT",
+    credentials: "same-origin",
+    headers: {
+      "Content-Type": "application/json",
+      "X-NearDesk-Requested-With": "desk",
+    },
+    body: JSON.stringify({ token }),
+  });
+  if (!res.ok) {
+    throw new Error("Could not rotate the operator session cookie after pairing.");
   }
   saveWalletSession({ ...current, role });
 }
@@ -231,11 +251,21 @@ export function clearWalletSession(): void {
 }
 
 /**
- * Full sign-out: purge the session and leave the desk for the login page.
- * Uses an absolute navigation so no React state or cached view survives.
+ * Full sign-out: await cookie clear, then leave the desk for the login page.
  */
-export function disconnectAndRedirectToLogin(): void {
+export async function disconnectAndRedirectToLogin(): Promise<void> {
   if (typeof window === "undefined") return;
+  setMemorySessionToken(null);
+  try {
+    await fetch("/v1/auth/wallet/session", {
+      method: "DELETE",
+      credentials: "same-origin",
+      headers: { "X-NearDesk-Requested-With": "desk" },
+      keepalive: true,
+    });
+  } catch {
+    /* still wipe local UI state */
+  }
   clearWalletSession();
   window.location.replace("/login");
 }
