@@ -10,6 +10,12 @@ updates:
     groups:
       next-ecosystem:
         patterns: ["next", "eslint-config-next", "@next/*"]
+      react:
+        patterns: ["react", "react-dom", "@types/react", "@types/react-dom"]
+    # Major versions are migrations, done on purpose and by hand. Security updates still open.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: npm
     directory: /apps/cloud
@@ -18,6 +24,9 @@ updates:
       day: monday
     open-pull-requests-limit: 5
     labels: [dependencies, cloud]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: pip
     directory: /apps/api
@@ -26,6 +35,8 @@ updates:
       day: monday
     open-pull-requests-limit: 5
     labels: [dependencies, api]
+    # requirements.txt holds minimums: raise one only when the code needs it.
+    versioning-strategy: increase-if-necessary
 
   - package-ecosystem: cargo
     directory: /contracts/hardware_registry

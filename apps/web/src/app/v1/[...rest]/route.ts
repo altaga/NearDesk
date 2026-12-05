@@ -17,10 +17,10 @@ const cloudBase = (): string => (process.env.DESK_CLOUD_URL || "").trim().replac
 // Headers worth forwarding (auth comes from the HttpOnly session cookie only).
 const FORWARD = ["content-type", "accept", "x-desk-device"];
 
-async function handle(req: NextRequest, { params }: { params: { rest: string[] } }) {
+async function handle(req: NextRequest, { params }: { params: Promise<{ rest: string[] }> }) {
   // The catch-all is NOT called "path": on Vercel a query key named like a dynamic segment (?path=) is replaced by
   // the segment, so every file call would silently lose its path. Keep the segment name away from query keys.
-  const subPath = (params.rest || []).join("/");
+  const subPath = ((await params).rest || []).join("/");
 
   // Retired endpoint: an older board may still serve it, and it signs sign-in
   // challenges with the board's own key. Never forward it.

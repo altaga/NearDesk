@@ -54,8 +54,8 @@ async function claimAndSetCookie(req: Request): Promise<NextResponse> {
   return res;
 }
 
-async function handle(req: Request, { params }: { params: { path: string[] } }) {
-  const path = (params.path || []).join("/");
+async function handle(req: Request, { params }: { params: Promise<{ path: string[] }> }) {
+  const path = ((await params).path || []).join("/");
   if (!allowed(req.method, path)) {
     return new Response(JSON.stringify({ detail: "Not found." }), {
       status: 404,
