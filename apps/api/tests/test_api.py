@@ -67,13 +67,17 @@ def test_agent_key_fencing():
 def test_agent_identity_and_registry():
     profile = agent_identity.get_agent_profile()
     assert "did:near:" in profile["did"]
-    assert profile["registry_status"] == "registered_active"
+    assert profile["registry_status"] in ("paired_local", "unpaired")
     assert len(profile["capabilities"]) >= 4
+    # Never invent a hard-coded registered_active without a chain check.
+    assert profile["registry_status"] != "registered_active"
 
 def test_agent_economy():
     eco = agent_economy.get_economy_metrics()
-    assert eco["total_earned_near"] > 0
-    assert len(eco["recent_tasks"]) >= 3
+    # Earnings are the sum of chain-confirmed payments; a fresh board starts at zero.
+    assert eco["total_earned_near"] >= 0
+    assert isinstance(eco["recent_tasks"], list)
+    assert "receiving_account" in eco
 
 def test_board_pairing_and_discovery():
     from app.board.pairing import pairing_manager

@@ -1,53 +1,73 @@
+"""
+Agent profile for this board.
+
+Status fields come from the board's own key and pairing state — never a
+hardcoded "registered_active" or a fixed Jetson Nano label.
+"""
+
 import time
-from typing import Dict, Any, List
+from typing import Any, Dict
+
+from app.board.keys import board_key
+from app.board import pairing as pairing_mod
 from app.config import settings
 
-class AgentIdentityManager:
-    """Manages NEAR Agent Registry profile, decentralized DID, and on-chain capability declarations."""
 
-    def __init__(self):
-        self.account_id = settings.NEAR_ACCOUNT_ID or "neardesk-operator.testnet"
-        self.agent_name = "Nova"
-        self.version = "0.1.0"
+class AgentIdentityManager:
+    """NEAR Agent profile derived from this board's key and local pairing."""
+
+    agent_name = "Nova"
+    version = "0.2.0"
 
     def get_agent_profile(self) -> Dict[str, Any]:
+        account_id = board_key.account_id
+        did = board_key.did
+        status = pairing_mod.pairing_manager.get_status()
+        owner = (status.get("near_owner") or "").strip() or None
+        hardware = (status.get("hardware_type") or status.get("board_type") or "").strip() or None
+        # On-chain registry verification is a separate endpoint; until the
+        # operator publishes, we only know the local pairing claim.
+        paired = bool(status.get("paired") or owner)
+        registry_status = "paired_local" if paired else "unpaired"
+
         return {
-            "did": f"did:near:{self.account_id}",
-            "name": f"{self.agent_name} — NearDesk Sovereign Edge Station",
+            "did": did,
+            "name": f"{self.agent_name} — NearDesk edge agent",
             "version": self.version,
-            "owner": self.account_id,
-            "hardware_node": "NVIDIA Jetson Nano Edge Platform",
-            "registry_status": "registered_active",
-            "near_ai_hub_url": f"https://app.near.ai/agents/{self.account_id}",
+            "owner": owner,
+            "board_account": account_id,
+            "hardware_node": hardware,
+            "registry_status": registry_status,
+            "near_network": settings.NEAR_NETWORK,
             "capabilities": [
                 {
                     "name": "NEAR Chain Signatures (MPC)",
                     "chains": ["Bitcoin", "Ethereum", "Solana", "Base", "Arbitrum"],
                     "contract": settings.NEAR_MPC_CONTRACT_ID,
-                    "description": "Multi-chain key derivation and native transaction signing without cross-chain bridges"
+                    "description": "Multi-chain key derivation and native transaction signing without cross-chain bridges",
                 },
                 {
                     "name": "NEAR Intents (1Click Swaps)",
                     "solver_network": "ChainDefuser",
-                    "description": "Cross-chain liquidity routing and execution via autonomous intent solvers"
+                    "description": "Cross-chain liquidity routing and execution via autonomous intent solvers",
                 },
                 {
-                    "name": "Sovereign Hardware Custody",
-                    "runtime": "Edge Node (Jetson Nano)",
-                    "description": "Keys, approval gates and the hardware stay on the board; the reasoning runs in the NEAR AI cloud with hardware attestation"
+                    "name": "Hardware custody",
+                    "runtime": hardware or "edge board",
+                    "description": "Keys, approval gates and the hardware stay on the board; reasoning runs through the cloud AI gateway with optional TEE attestation",
                 },
                 {
-                    "name": "Hardware-Verified TEE Ingestion",
+                    "name": "TEE attestation (when the model supports it)",
                     "enclave": "Intel TDX / NVIDIA Confidential Computing",
-                    "attestation_endpoint": f"{settings.NEARAI_BASE_URL}/attestation/report"
-                }
+                    "attestation_endpoint": "/v1/attestation",
+                },
             ],
             "security_specs": {
                 "fencing": "Scoped FunctionCall Access Keys",
-                "approval_gates": "Human-in-the-Loop required for shell & value transfers",
-                "max_cloud_budget_usd": settings.NEAR_MAX_BUDGET_USD
+                "approval_gates": "Human-in-the-Loop required for shell and value transfers",
             },
-            "last_active": time.time()
+            "last_active": time.time(),
         }
+
 
 agent_identity = AgentIdentityManager()
