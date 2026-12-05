@@ -75,11 +75,14 @@ desktop.ini
 data/
 logs/
 *.log
+.deploy-*.log
 .desk/
+demo-frames/
 operator_screenshots/
 test_screenshots/
 onboarding_screenshots/
 *.tar.gz
+neardesk_deploy.tar.gz
 Skills/
 # Only the repo-root scripts folder is runtime junk. The scripts inside the
 # apps (contract deployment, test vectors, round trips) are source code and

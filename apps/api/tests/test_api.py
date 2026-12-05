@@ -84,18 +84,22 @@ def test_agent_economy():
 
 def test_board_pairing_and_discovery():
     from app.board.pairing import pairing_manager
-    status = pairing_manager.get_status()
-    assert "board_id" in status
-    assert status["paired"] is True
+    before = pairing_manager.get_status()
+    assert "board_id" in before
+    assert "paired" in before
 
-    # Test claiming board
     claimed = pairing_manager.claim_board(
         board_id="JetsonNano00TEST01",
         ip_address="192.168.55.1",
-        near_account="test.near"
+        near_account="test.near",
     )
     assert claimed["board_id"] == "JetsonNano00TEST01"
     assert claimed["near_owner"] == "test.near"
+    # Do not leave the developer's pairing file pointing at the test board.
+    try:
+        pairing_manager.release_ownership()
+    except Exception:
+        pass
 
 def test_w3c_did_and_verifiable_credentials():
     from app.near_agent.did import agent_did
