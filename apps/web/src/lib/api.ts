@@ -765,9 +765,22 @@ export async function sendToChatSession(id: string, content: string, tier: ChatT
       body: JSON.stringify({ content, tier }),
     });
     const body = await res.json().catch(() => ({}));
-    return res.ok ? { turn_id: body.turn_id } : { error: typeof body.detail === "string" ? body.detail : `HTTP ${res.status}` };
+    if (res.ok) return { turn_id: body.turn_id };
+    const code = String(body?.error?.code || body?.code || "").toLowerCase();
+    if (code === "board_offline" || res.status === 503) {
+      return {
+        error:
+          "Agent relay is down: this board has no outbound link to the cloud right now. Open Fleet, wait for RELAY UP, then retry.",
+      };
+    }
+    return {
+      error:
+        typeof body.detail === "string"
+          ? body.detail
+          : body?.error?.message || `HTTP ${res.status}`,
+    };
   } catch (e: any) {
-    return { error: e?.message || "Could not reach the board through the cloud." };
+    return { error: e?.message || "Could not reach the board through the cloud relay." };
   }
 }
 export async function pollChatTurn(turnId: string, after: number): Promise<TurnEvents | null> {

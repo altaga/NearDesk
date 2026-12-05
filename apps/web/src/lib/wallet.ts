@@ -82,8 +82,8 @@ async function gatewayErrorMessage(res: Response): Promise<string> {
   const payload = await res.json().catch(() => ({}));
   const code = payload?.code || payload?.error?.code;
 
-  if (code === "BOARD_OFFLINE") {
-    return "The desk API is not answering right now. Your wallet is fine - retry in a few seconds.";
+  if (code === "BOARD_OFFLINE" || code === "board_offline") {
+    return "The board agent is offline (no outbound relay link). Your wallet is fine — wait for the board to reconnect, then retry.";
   }
   if (TRANSIENT_STATUSES.includes(res.status)) {
     return `The desk API is temporarily unavailable (HTTP ${res.status}). Your wallet is fine - retry in a few seconds.`;

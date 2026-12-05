@@ -39,7 +39,7 @@ const INTRO: ChatMessage = {
   id: "intro-1",
   role: "assistant",
   content:
-    "NearDesk edge operator initialized. Local routines operate on hardware; multi-chain accounts derive via NEAR Chain Signatures; cross-chain liquidity settles through NEAR Intents. High-risk actions require operator authorization.",
+    "Nova online on this board. I run shell, files, jobs and hardware tools here; the desk reaches me through the cloud relay. Anything that executes a command, changes an existing file, or spends waits in your Approval Gate.",
   tier: "local_fast",
   timestamp: 0,
 };
@@ -57,10 +57,10 @@ const PROGRESS_LABEL: Record<string, string> = { thinking: "Thinking", tool: "Us
 
 const QUICK_ACTIONS = [
   "Hardware telemetry & thermal metrics",
-  "Derive Ethereum and Solana addresses",
-  "Quote 2.5 SOL to NEAR via 1Click",
-  "Verify TEE hardware attestation",
-  "Inspect NEAR AI budget status"
+  "List running jobs and their status",
+  "Show pending approvals waiting for me",
+  "Summarize files in the workspace",
+  "Inspect AI credit remaining for this account",
 ];
 
 // four lines of 18px each; longer input scrolls inside the box
@@ -220,11 +220,18 @@ export const ChatStream: React.FC<ChatStreamProps> = ({
       sid = created?.id ?? null;
       if (sid) setSessionId(sid);
     }
-    const sent = sid ? await sendToChatSession(sid, text, tier) : { error: "NearDesk API unreachable", turn_id: undefined };
+    const sent = sid
+      ? await sendToChatSession(sid, text, tier)
+      : { error: "Could not open a chat session through the cloud relay.", turn_id: undefined };
     if (!sid || !sent.turn_id) {
       setMessages((prev) => [
         ...prev,
-        { id: `err-${Date.now()}`, role: "assistant", content: `Execution error: ${sent.error || "the board did not accept the message"}`, timestamp: Date.now() },
+        {
+          id: `err-${Date.now()}`,
+          role: "assistant",
+          content: sent.error || "The remote agent did not accept the message.",
+          timestamp: Date.now(),
+        },
       ]);
       setLoading(false);
       setProgress("");
@@ -389,7 +396,7 @@ export const ChatStream: React.FC<ChatStreamProps> = ({
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder="Instruct Nova (e.g. 'Derive Solana address', 'Quote 2.5 SOL to NEAR')..."
+            placeholder="Instruct Nova (e.g. 'Check thermal status', 'List jobs', 'Draft a file')..."
             rows={1}
             style={{ lineHeight: "18px", maxHeight: `${INPUT_MAX_PX}px` }}
             className="w-full bg-transparent text-xs text-[#EDEDEF] placeholder-[#505666] focus:outline-none resize-none font-sans pr-10 overflow-y-auto"
