@@ -17,7 +17,7 @@ The idea is **User-Owned AI on User-Owned Hardware, with a NEAR account as the i
 | Part | Stack | Role |
 |---|---|---|
 | `apps/web` | Next.js 14, Tailwind, deployed on Vercel | Operator console: chat stream, telemetry, fleet, approvals, NEAR hub. Hosts wallet sign-in routes (`/v1/auth/wallet/*`) and thin proxies to the cloud. |
-| `apps/api` | FastAPI (Python 3.11) | The board API, running on the Jetson or emulator: tools, approvals, files, memory, WebRTC terminal, chain signatures, intents, on-chain audit. |
+| `apps/api` | FastAPI (Python 3.11) | The board API, running on the Jetson or emulator: tools, approvals, files, memory, chain signatures, intents, on-chain audit. Optional LAN WebRTC is an accel only. |
 | `apps/cloud` | Cloudflare Worker + D1 + Durable Objects | The only holder of the NEAR AI key and the AI-credit ledger. Also pairing, device registry and the remote relay. |
 | `apps/board-agent` | Python daemon | Runs on the board, dials **outbound** to the cloud relay. The board never exposes an inbound port. |
 | `apps/board-emu` | Docker | Fake Jetson (Tegra/sysfs, 2GB memory ceiling) for development and demos. |
@@ -31,11 +31,11 @@ The idea is **User-Owned AI on User-Owned Hardware, with a NEAR account as the i
 
 **AI through the cloud gateway.** A board holds no AI key and no ledger. It sends a *tier* (`light`, `smart` or `heavy`) plus the operator's signed session to `POST /v1/gateway/chat`. The Worker picks the model, charges the account and the desk ceiling, calls **NEAR AI Cloud** (TEE-backed, OpenAI-compatible) and returns the completion.
 
-| Tier | Model |
+| Tier | Model (Worker env; change there, not here) |
 |---|---|
 | light | Qwen/Qwen3.8-27B |
-| smart | deepseek/deepseek-v4.1-flash |
-| heavy | anthropic/claude-sonnet-5-5 |
+| smart | deepseek-ai/DeepSeek-V4.1-Flash-1017 |
+| heavy | z-ai/glm-5.3-flash |
 
 **Money model.** All money is integer micro-USD in D1 (`account_credits`, `desk_totals`, `usage_ledger`, `credit_events`). Every spend rule is one conditional SQL statement (reserve, then settle or release), so concurrent calls cannot overspend. New accounts start with zero credit. Only the board owner allocates credit to other accounts, and the owner is bounded by the desk ceiling (currently $10), not by an allocation. Unknown models are priced at the most expensive tier, never as free.
 
@@ -47,7 +47,7 @@ The idea is **User-Owned AI on User-Owned Hardware, with a NEAR account as the i
 - Live Jetson telemetry: Tegra stats, thermals, GPU, memory, via sysfs/tegrastats.
 - Board emulator in Docker with onboarding endpoints and a memory ceiling that mimics a Nano.
 - Local shell, file and hardware tools, executed on the device.
-- WebRTC terminal drawer and terminal pane for hands-on access to the board.
+- Terminal and tools through the desk Approval Gate (relay path). Optional LAN WebRTC never runs shell/chat.
 - Persistent agent memory manager.
 - Fleet pane: list, pair and manage multiple boards per account.
 - Onboarding wizard and boot screen for first-time board setup.

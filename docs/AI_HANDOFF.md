@@ -23,7 +23,7 @@ NearDesk is a **remote agent desk** for outbound-only edge boards (browser → c
 - localStorage: UI metadata only (account, role label)—never the signed token.
 - BFF proxies / registry: **cookie only** (`sessionTokenFromCookie`) — ignore client `Authorization`.
 - Mutating BFF routes require `X-NearDesk-Requested-With: desk`.
-- Verify does **not** return a body token; rare local board setup uses `POST …/session/setup-bearer`.
+- Verify does **not** return a body token; rare local board setup uses `POST /v1/auth/wallet/session` (mints a short-lived setup Bearer; never echoes the HttpOnly cookie).
 - Session PUT must stay on the same account when a cookie already exists.
 - Boot login/dashboard from cookie gate (`checkSession`), not localStorage alone.
 

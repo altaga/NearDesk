@@ -46,7 +46,7 @@ Operator browser ──► Desk (Vercel)
 
 ## Gaps (honest)
 
-- Same-origin desk traffic uses HttpOnly `__Host-nd_session`. A short-lived in-memory Bearer exists only after `POST …/session/setup-bearer` for rare cross-origin local board setup; verify no longer returns a token in JSON.
+- Same-origin desk traffic uses HttpOnly `__Host-nd_session`. A short-lived in-memory Bearer exists only after `POST /v1/auth/wallet/session` for rare cross-origin local board setup; verify no longer returns a token in JSON.
 - Production Vercel may lag local Continuity commits until redeployed—judge the git window + live demo after deploy.
 - Do not treat optional LAN WebRTC as the product path—it is an accel only.
 
