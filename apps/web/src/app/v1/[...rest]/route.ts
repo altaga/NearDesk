@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { bearerFromRequest } from "../../../lib/server/sessionCookie";
+import { requireDeskClientHeader, sessionTokenFromCookie } from "../../../lib/server/sessionCookie";
 
 export const dynamic = "force-dynamic";
 // An LLM turn through the board can take a while: leave room for it.
@@ -14,7 +14,7 @@ export const maxDuration = 60;
  */
 const cloudBase = (): string => (process.env.DESK_CLOUD_URL || "").trim().replace(/\/$/, "");
 
-// Headers worth forwarding (auth comes from Bearer or the HttpOnly session cookie).
+// Headers worth forwarding (auth comes from the HttpOnly session cookie only).
 const FORWARD = ["content-type", "accept", "x-desk-device"];
 
 async function handle(req: NextRequest, { params }: { params: { rest: string[] } }) {
@@ -26,6 +26,12 @@ async function handle(req: NextRequest, { params }: { params: { rest: string[] }
   // challenges with the board's own key. Never forward it.
   if (subPath.replace(/\/+$/, "") === "auth/sign_challenge") {
     return NextResponse.json({ detail: "Not found." }, { status: 404 });
+  }
+
+  const method = req.method.toUpperCase();
+  if (method !== "GET" && method !== "HEAD") {
+    const csrf = requireDeskClientHeader(req);
+    if (csrf) return csrf;
   }
 
   const base = cloudBase();
@@ -41,10 +47,10 @@ async function handle(req: NextRequest, { params }: { params: { rest: string[] }
     const value = req.headers.get(name);
     if (value) headers.set(name, value);
   }
-  const token = bearerFromRequest(req);
+  const token = sessionTokenFromCookie(req);
   if (token) headers.set("authorization", `Bearer ${token}`);
 
-  const hasBody = req.method !== "GET" && req.method !== "HEAD";
+  const hasBody = method !== "GET" && method !== "HEAD";
   try {
     const res = await fetch(`${base}/v1/relay/${subPath}${req.nextUrl.search}`, {
       method: req.method,

@@ -82,6 +82,7 @@ export default function DashboardPage() {
   const [walletSession, setWalletSession] = useState<WalletSession | null>(null);
   const [activeRightTab, setActiveRightTab] = useState<RightPanelTab>("chain_intents");
   const [isBooting, setIsBooting] = useState<boolean>(true);
+  const [bootError, setBootError] = useState<string | null>(null);
   const [linkState, setLinkState] = useState<LinkState>("checking");
   const [fleetRegistry, setFleetRegistry] = useState<FleetRegistry | null>(null);
 
@@ -149,13 +150,27 @@ export default function DashboardPage() {
     let cancelled = false;
 
     const boot = async () => {
-      let sess = getStoredWalletSession();
-      if (!sess) {
-        const cookieCheck = await checkSession();
-        if (cookieCheck.status === "valid") {
-          sess = restoreWalletSessionFromIdentity(cookieCheck.identity);
-        }
+      // Cookie is the gate. localStorage alone never authorizes the desk.
+      const cookieCheck = await checkSession();
+      if (cancelled) return;
+
+      if (cookieCheck.status === "unauthorized") {
+        await clearWalletSessionAsync();
+        window.location.replace("/login");
+        return;
       }
+      if (cookieCheck.status === "offline") {
+        // Unreachable BFF is not logout — stay on boot with an honest error.
+        setBootError(
+          "Cannot reach the desk session service. Check your connection and reload."
+        );
+        setIsBooting(false);
+        return;
+      }
+
+      const sess =
+        restoreWalletSessionFromIdentity(cookieCheck.identity) ||
+        getStoredWalletSession();
       if (!sess) {
         window.location.replace("/login");
         return;
@@ -229,12 +244,15 @@ export default function DashboardPage() {
     { id: "chain", label: "Chain", icon: ShieldCheck },
   ];
 
-  // Boot loader while the stored session is read and the desk hydrates.
-  if (isBooting) {
+  // Boot loader while the cookie session is verified and the desk hydrates.
+  if (isBooting || bootError) {
     return (
       <BootScreen
-        message="Restoring operator session..."
-        hint="Reading the signed session from this browser"
+        message={bootError ? "Session service unreachable" : "Restoring operator session..."}
+        hint={
+          bootError ||
+          "Reading the signed HttpOnly session cookie from this browser"
+        }
       />
     );
   }

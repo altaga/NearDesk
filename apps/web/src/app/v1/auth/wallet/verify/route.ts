@@ -13,7 +13,7 @@ import {
   base64ToBytes,
   verifyNearSignature,
 } from "../../../../../lib/nep413";
-import { setSessionCookie } from "../../../../../lib/server/sessionCookie";
+import { requireDeskClientHeader, setSessionCookie } from "../../../../../lib/server/sessionCookie";
 
 export const dynamic = "force-dynamic";
 
@@ -126,6 +126,9 @@ function requestCallbackUrls(req: Request): string[] {
  * Anything else is a 401 and no session exists.
  */
 export async function POST(req: Request) {
+  const csrf = requireDeskClientHeader(req);
+  if (csrf) return csrf;
+
   let body: {
     account_id?: string;
     public_key?: string;
@@ -294,9 +297,9 @@ export async function POST(req: Request) {
     network,
   });
 
-  // HttpOnly cookie is the durable session (RFC 10017). A one-shot `token` in
-  // the body exists only so the browser can authorize rare cross-origin local
-  // setup calls to a board IP; it must never be written to localStorage.
+  // HttpOnly cookie is the durable session (RFC 10017). No session token in
+  // the JSON body — XSS must not receive a Bearer to stash. Rare cross-origin
+  // board setup uses POST /v1/auth/wallet/session/setup-bearer instead.
   const res = NextResponse.json({
     verified: true,
     account_id: accountId,
@@ -304,7 +307,6 @@ export async function POST(req: Request) {
     role,
     is_owner: isOwner,
     network,
-    token,
     expires_in: 86400,
     signature_verified_at: now,
     signature_mode: signatureCheck.mode,

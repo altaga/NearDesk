@@ -27,7 +27,31 @@ export function readSessionCookie(req: Request): string | null {
   return null;
 }
 
-/** Prefer Authorization Bearer; fall back to the HttpOnly session cookie. */
+/**
+ * CSRF companion for SameSite=Strict. Custom header cannot be set by a
+ * cross-site form POST; desk clients always send it on mutating calls.
+ * Returns a 403 response when missing, otherwise null.
+ */
+export function requireDeskClientHeader(req: Request): NextResponse | null {
+  if (req.headers.get("x-neardesk-requested-with") !== "desk") {
+    return NextResponse.json({ detail: "Missing desk client header." }, { status: 403 });
+  }
+  return null;
+}
+
+/**
+ * Session for BFF → cloud / relay proxies: cookie only.
+ * Never prefer a client-supplied Authorization header over the HttpOnly cookie
+ * (XSS could otherwise swap operators while the victim cookie is still present).
+ */
+export function sessionTokenFromCookie(req: Request): string | null {
+  return readSessionCookie(req);
+}
+
+/**
+ * Prefer Authorization Bearer only for rare explicit setup paths; otherwise
+ * the HttpOnly cookie. Prefer `sessionTokenFromCookie` on desk proxies.
+ */
 export function bearerFromRequest(req: Request): string | null {
   const header = req.headers.get("authorization") || "";
   if (header.toLowerCase().startsWith("bearer ")) {

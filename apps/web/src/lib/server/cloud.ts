@@ -6,11 +6,17 @@
  * Worker verifies it and decides.
  */
 import { NextResponse } from "next/server";
-import { bearerFromRequest } from "./sessionCookie";
+import { requireDeskClientHeader, sessionTokenFromCookie } from "./sessionCookie";
 
 const cloudBase = (): string => (process.env.DESK_CLOUD_URL || "").trim().replace(/\/$/, "");
 
 export async function proxyToCloud(req: Request, path: string): Promise<NextResponse> {
+  const method = req.method.toUpperCase();
+  if (method !== "GET" && method !== "HEAD") {
+    const csrf = requireDeskClientHeader(req);
+    if (csrf) return csrf;
+  }
+
   const base = cloudBase();
   if (!base) {
     return NextResponse.json(
@@ -20,12 +26,12 @@ export async function proxyToCloud(req: Request, path: string): Promise<NextResp
   }
 
   const headers = new Headers();
-  const token = bearerFromRequest(req);
+  const token = sessionTokenFromCookie(req);
   if (token) headers.set("authorization", `Bearer ${token}`);
   const type = req.headers.get("content-type");
   if (type) headers.set("content-type", type);
 
-  const hasBody = req.method !== "GET" && req.method !== "HEAD";
+  const hasBody = method !== "GET" && method !== "HEAD";
   try {
     const res = await fetch(`${base}${path}`, {
       method: req.method,

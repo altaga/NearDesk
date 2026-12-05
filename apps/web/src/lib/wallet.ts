@@ -812,8 +812,7 @@ export async function authenticateWithMeteor(
     connected_at: Date.now(),
   };
 
-  if (typeof authData.token === "string") setMemorySessionToken(authData.token);
-  // verify Set-Cookie already installed the HttpOnly session; persist UI metadata only.
+  // Cookie is already set by verify. Memory Bearer only via setup-bearer when needed.
   saveWalletSession(session);
   return session;
 }

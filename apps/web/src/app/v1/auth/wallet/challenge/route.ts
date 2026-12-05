@@ -8,6 +8,7 @@ import {
   challengeTag,
   deskNetwork,
 } from "../../../../../lib/server/session";
+import { requireDeskClientHeader } from "../../../../../lib/server/sessionCookie";
 
 export const dynamic = "force-dynamic";
 
@@ -26,6 +27,9 @@ export const dynamic = "force-dynamic";
  * down. Verification only needs the NEAR chain, which is reachable from here.
  */
 export async function POST(req: Request) {
+  const csrf = requireDeskClientHeader(req);
+  if (csrf) return csrf;
+
   let body: { account_id?: string } = {};
   try {
     body = await req.json();

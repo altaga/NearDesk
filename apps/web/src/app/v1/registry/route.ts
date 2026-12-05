@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { verifySessionToken } from "../../../lib/server/session";
 import { readRegistry } from "../../../lib/server/registry";
-import { bearerFromRequest } from "../../../lib/server/sessionCookie";
+import { sessionTokenFromCookie } from "../../../lib/server/sessionCookie";
 
 export const dynamic = "force-dynamic";
 
@@ -16,10 +16,10 @@ export const dynamic = "force-dynamic";
  *
  * The session is required: the registry of an operator is only readable by
  * that operator. No session, no registry (fail closed). Auth comes from the
- * HttpOnly cookie (or Bearer) via the BFF.
+ * HttpOnly cookie via the BFF (never a client-supplied Authorization header).
  */
 export async function GET(req: Request) {
-  const token = bearerFromRequest(req);
+  const token = sessionTokenFromCookie(req);
 
   if (!token) {
     return NextResponse.json(

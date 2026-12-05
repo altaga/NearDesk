@@ -90,7 +90,12 @@ export function relayRoutes(router: Router<Env>): void {
   router.get("/v1/ownership/:account", async (req, env, _ctx, { account }) => {
     const secret = (env.DESK_AUTH_SECRET || "").trim();
     const presented = (req.headers.get("x-desk-service") || "").trim();
-    if (!secret || secret.length < 16 || !presented || presented !== secret) {
+    if (!secret || secret.length < 16 || !presented) {
+      throw new HttpError(401, "unauthorized", "Service credential required.");
+    }
+    const a = new TextEncoder().encode(secret);
+    const b = new TextEncoder().encode(presented);
+    if (a.byteLength !== b.byteLength || !crypto.subtle.timingSafeEqual(a, b)) {
       throw new HttpError(401, "unauthorized", "Service credential required.");
     }
     return json({ is_owner: await isOwnerAccount(env, account.toLowerCase()) });

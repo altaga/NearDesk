@@ -24,6 +24,8 @@ function modelFor(env: Env, tier: Tier): string {
 export function gatewayRoutes(router: Router<Env>): void {
   router.post("/v1/gateway/chat", async (req, env) => {
     const session = await requireSession(req, env);
+    // Judge sessions may reach this route only after the board relay + tool
+    // allowlist already gated them; do not forbidJudge here or demo chat breaks.
     if (!env.NEARAI_API_KEY) throw new HttpError(503, "gateway_unconfigured", "The AI gateway has no NEAR AI key configured.");
 
     const raw = await req.arrayBuffer();

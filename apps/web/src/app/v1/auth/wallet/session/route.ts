@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
 import { verifySessionToken } from "../../../../../lib/server/session";
 import {
-  bearerFromRequest,
   clearSessionCookie,
+  readSessionCookie,
+  requireDeskClientHeader,
+  sessionTokenFromCookie,
   setSessionCookie,
   SESSION_COOKIE_MAX_AGE,
 } from "../../../../../lib/server/sessionCookie";
@@ -17,7 +19,7 @@ export const dynamic = "force-dynamic";
  * not look like an expired login.
  */
 export async function GET(req: Request) {
-  const token = bearerFromRequest(req);
+  const token = sessionTokenFromCookie(req);
 
   if (!token) {
     return NextResponse.json(
@@ -55,9 +57,8 @@ export async function GET(req: Request) {
  * the BFF can rotate the HttpOnly cookie.
  */
 export async function PUT(req: Request) {
-  if (req.headers.get("x-neardesk-requested-with") !== "desk") {
-    return NextResponse.json({ detail: "Missing desk client header." }, { status: 403 });
-  }
+  const csrf = requireDeskClientHeader(req);
+  if (csrf) return csrf;
   let body: { token?: string };
   try {
     body = await req.json();
@@ -71,6 +72,18 @@ export async function PUT(req: Request) {
   const payload = verifySessionToken(token);
   if (!payload) {
     return NextResponse.json({ detail: "Invalid or expired operator session." }, { status: 401 });
+  }
+  // If a session cookie already exists, rotation must stay on the same account
+  // (blocks session fixation / XSS token swap onto another operator).
+  const existing = readSessionCookie(req);
+  if (existing) {
+    const current = verifySessionToken(existing);
+    if (!current || current.sub !== payload.sub) {
+      return NextResponse.json(
+        { detail: "Session rotation must stay on the same account." },
+        { status: 403 }
+      );
+    }
   }
   const res = NextResponse.json({
     ok: true,
@@ -87,9 +100,8 @@ export async function PUT(req: Request) {
  * DELETE /v1/auth/wallet/session — clear the HttpOnly session cookie (sign-out).
  */
 export async function DELETE(req: Request) {
-  if (req.headers.get("x-neardesk-requested-with") !== "desk") {
-    return NextResponse.json({ detail: "Missing desk client header." }, { status: 403 });
-  }
+  const csrf = requireDeskClientHeader(req);
+  if (csrf) return csrf;
   const res = NextResponse.json({ ok: true });
   clearSessionCookie(res);
   return res;
@@ -102,10 +114,9 @@ export async function DELETE(req: Request) {
  * (board IP). Same-origin only; CSRF header required. Never written to storage.
  */
 export async function POST(req: Request) {
-  if (req.headers.get("x-neardesk-requested-with") !== "desk") {
-    return NextResponse.json({ detail: "Missing desk client header." }, { status: 403 });
-  }
-  const token = bearerFromRequest(req);
+  const csrf = requireDeskClientHeader(req);
+  if (csrf) return csrf;
+  const token = sessionTokenFromCookie(req);
   if (!token) {
     return NextResponse.json({ detail: "Missing operator session." }, { status: 401 });
   }
