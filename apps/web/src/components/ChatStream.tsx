@@ -76,6 +76,10 @@ export const ChatStream: React.FC<ChatStreamProps> = ({
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [progress, setProgress] = useState<string>("");
   const [relayUp, setRelayUp] = useState<boolean | null>(null);
+  const [relayBoard, setRelayBoard] = useState<{
+    board_id: string;
+    shortDid: string | null;
+  } | null>(null);
   const pollGen = useRef(0);
   const [input, setInput] = useState<string>("");
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -207,13 +211,23 @@ export const ChatStream: React.FC<ChatStreamProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Remote-agent presence: is any paired board's outbound relay up?
+  // Remote-agent presence: which paired board has an outbound relay up?
   useEffect(() => {
     let cancelled = false;
     const tick = async () => {
       const reg = await fetchFleetRegistry();
       if (cancelled || !reg || reg.chain_error) return;
-      setRelayUp((reg.boards || []).some((b) => !!b.connected));
+      const live = (reg.boards || []).find((b) => !!b.connected) || null;
+      setRelayUp(!!live);
+      if (!live) {
+        setRelayBoard(null);
+        return;
+      }
+      const pk = (live.declaration_pubkey || "").trim();
+      setRelayBoard({
+        board_id: live.board_id,
+        shortDid: pk ? `did:near:${pk.slice(0, 8)}…${pk.slice(-6)}` : null,
+      });
     };
     tick();
     const id = setInterval(tick, 8000);
@@ -300,6 +314,30 @@ export const ChatStream: React.FC<ChatStreamProps> = ({
           className="px-3 py-1.5 text-[11px] font-mono text-amber-200 bg-amber-500/10 border-b border-amber-500/25"
         >
           Agent relay is down — waiting for the board to dial out. Open Fleet for RELAY status.
+        </div>
+      )}
+      {relayUp === true && relayBoard && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-1.5 text-[11px] font-mono text-[#A7F3D0] bg-[#0E1512] border-b border-[#00EC97]/25"
+        >
+          <span className="inline-flex items-center gap-1.5">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#00EC97]" aria-hidden />
+            RELAY UP
+          </span>
+          <span className="text-[#6B7280]">·</span>
+          <span className="text-[#EDEDEF] truncate" title={relayBoard.board_id}>
+            {relayBoard.board_id}
+          </span>
+          {relayBoard.shortDid ? (
+            <>
+              <span className="text-[#6B7280]">·</span>
+              <span className="text-[#9CA3AF] truncate" title={relayBoard.shortDid}>
+                {relayBoard.shortDid}
+              </span>
+            </>
+          ) : null}
+          <span className="text-[#6B7280] ms-auto">outbound cloud path</span>
         </div>
       )}
       {/* Messages Scroll Area */}
