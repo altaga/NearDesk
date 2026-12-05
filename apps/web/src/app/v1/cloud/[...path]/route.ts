@@ -1,4 +1,7 @@
+import { NextResponse } from "next/server";
 import { proxyToCloud } from "../../../../lib/server/cloud";
+import { setSessionCookie, requireDeskClientHeader } from "../../../../lib/server/sessionCookie";
+import { verifySessionToken } from "../../../../lib/server/session";
 
 export const dynamic = "force-dynamic";
 
@@ -16,10 +19,51 @@ function allowed(method: string, path: string): boolean {
   return false;
 }
 
+/**
+ * Pair claim returns a refreshed owner session from the Worker. Rotate the
+ * HttpOnly cookie here and strip `token` from the JSON so XSS never sees it.
+ */
+async function claimAndSetCookie(req: Request): Promise<NextResponse> {
+  const csrf = requireDeskClientHeader(req);
+  if (csrf) return csrf;
+
+  const upstream = await proxyToCloud(req, "/v1/pair/claim");
+  const raw = await upstream.arrayBuffer();
+  let body: Record<string, unknown> = {};
+  try {
+    body = JSON.parse(new TextDecoder().decode(raw)) as Record<string, unknown>;
+  } catch {
+    return new NextResponse(raw, {
+      status: upstream.status,
+      headers: { "content-type": upstream.headers.get("content-type") || "application/json" },
+    });
+  }
+
+  const token = typeof body.token === "string" ? body.token.trim() : "";
+  const { token: _drop, ...safe } = body;
+  const res = NextResponse.json(safe, { status: upstream.status });
+  if (upstream.ok && token) {
+    const payload = verifySessionToken(token);
+    if (payload) {
+      const ttl = payload.exp
+        ? Math.max(60, payload.exp - Math.floor(Date.now() / 1000))
+        : 86_400;
+      setSessionCookie(res, token, Math.min(ttl, 86_400));
+    }
+  }
+  return res;
+}
+
 async function handle(req: Request, { params }: { params: { path: string[] } }) {
   const path = (params.path || []).join("/");
   if (!allowed(req.method, path)) {
-    return new Response(JSON.stringify({ detail: "Not found." }), { status: 404, headers: { "content-type": "application/json" } });
+    return new Response(JSON.stringify({ detail: "Not found." }), {
+      status: 404,
+      headers: { "content-type": "application/json" },
+    });
+  }
+  if (req.method === "POST" && path === "pair/claim") {
+    return claimAndSetCookie(req);
   }
   return proxyToCloud(req, `/v1/${path}`);
 }

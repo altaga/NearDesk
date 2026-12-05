@@ -34,6 +34,7 @@ import {
   getMemorySessionToken,
   getStoredWalletSession,
   hydrateMemorySessionToken,
+  restoreWalletSessionFromIdentity,
 } from "./wallet";
 import { APPROVAL_RESULT_EVENT } from "./approvalResult";
 
@@ -607,8 +608,20 @@ export async function pairBoardToCloud(
       if (!claim.ok) {
         return { ok: false, error: claimed?.detail || claimed?.error?.message || "The cloud rejected the pairing code." };
       }
-      // The account now owns a board: rotate the HttpOnly cookie to the owner session.
-      if (claimed.token) await applyRefreshedSession(claimed.token, "operator_owner");
+      // BFF rotates the HttpOnly owner cookie and strips `token` from JSON.
+      // Legacy: if a token is still present, rotate through applyRefreshedSession.
+      if (claimed.token) {
+        await applyRefreshedSession(String(claimed.token), "operator_owner");
+      } else {
+        try {
+          const me = await fetch("/v1/auth/wallet/session", { credentials: "same-origin", cache: "no-store" });
+          if (me.ok) {
+            restoreWalletSessionFromIdentity({ ...(await me.json()), role: "operator_owner" });
+          }
+        } catch {
+          /* cookie already set; UI hydrates on next boot */
+        }
+      }
     }
 
     onProgress("Waiting for the board to connect to the cloud...");
