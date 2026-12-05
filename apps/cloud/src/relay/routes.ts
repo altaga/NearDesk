@@ -93,9 +93,13 @@ export function relayRoutes(router: Router<Env>): void {
     if (!secret || secret.length < 16 || !presented) {
       throw new HttpError(401, "unauthorized", "Service credential required.");
     }
-    const a = new TextEncoder().encode(secret);
-    const b = new TextEncoder().encode(presented);
-    if (a.byteLength !== b.byteLength || !crypto.subtle.timingSafeEqual(a, b)) {
+    // Hash both sides so length differences cannot oracle the secret byte length.
+    const enc = new TextEncoder();
+    const [a, b] = await Promise.all([
+      crypto.subtle.digest("SHA-256", enc.encode(`neardesk-svc|${secret}`)),
+      crypto.subtle.digest("SHA-256", enc.encode(`neardesk-svc|${presented}`)),
+    ]);
+    if (!crypto.subtle.timingSafeEqual(new Uint8Array(a), new Uint8Array(b))) {
       throw new HttpError(401, "unauthorized", "Service credential required.");
     }
     return json({ is_owner: await isOwnerAccount(env, account.toLowerCase()) });

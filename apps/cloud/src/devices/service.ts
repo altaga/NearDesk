@@ -65,7 +65,8 @@ export async function ownedDevice(env: Env, account: string, id: string): Promis
 /** Boards their owners opened to evaluators. Never includes who owns them beyond the public view. */
 export async function listDemoDevices(env: Env): Promise<DeviceView[]> {
   const { results } = await env.DB.prepare("SELECT * FROM devices WHERE demo = 1 ORDER BY created_at").all<DeviceRow>();
-  return results.map(deviceView);
+  // Strip owner_account: evaluators must not learn the operator's wallet from the demo list.
+  return results.map((row) => ({ ...deviceView(row), owner_account: "" }));
 }
 
 export async function demoDevice(env: Env, requested: string | null): Promise<DeviceRow> {

@@ -8,12 +8,39 @@ import { costUsd, worstCaseUsd } from "../pricing";
 
 type Tier = "light" | "smart" | "heavy";
 const TIERS: Tier[] = ["light", "smart", "heavy"];
+const ALLOWED_ROLES = new Set(["system", "user", "assistant", "tool"]);
 const DEFAULT_MAX_TOKENS = 2048;
 const MAX_TOKENS_CAP = 4096;
 const MAX_BODY_BYTES = 1_000_000;
+const MAX_MESSAGES = 64;
+const MAX_TEMPERATURE = 1.5;
 
 function modelFor(env: Env, tier: Tier): string {
-  return { light: env.TIER_LIGHT, smart: env.TIER_SMART, heavy: env.TIER_HEAVY }[tier];
+  const model = { light: env.TIER_LIGHT, smart: env.TIER_SMART, heavy: env.TIER_HEAVY }[tier];
+  if (typeof model !== "string" || !model.trim()) {
+    throw new HttpError(503, "gateway_unconfigured", `Tier ${tier} has no model configured.`);
+  }
+  return model.trim();
+}
+
+function sanitizeMessages(raw: unknown): Record<string, unknown>[] {
+  if (!Array.isArray(raw) || raw.length === 0) {
+    throw new HttpError(422, "missing_field", "messages is required.");
+  }
+  if (raw.length > MAX_MESSAGES) {
+    throw new HttpError(413, "messages_too_many", `At most ${MAX_MESSAGES} messages per call.`);
+  }
+  return raw.map((item, i) => {
+    if (!item || typeof item !== "object") {
+      throw new HttpError(422, "invalid_field", `messages[${i}] must be an object.`);
+    }
+    const msg = item as Record<string, unknown>;
+    const role = String(msg.role || "");
+    if (!ALLOWED_ROLES.has(role)) {
+      throw new HttpError(422, "invalid_field", `messages[${i}].role must be system, user, assistant or tool.`);
+    }
+    return msg;
+  });
 }
 
 /**
@@ -36,17 +63,19 @@ export function gatewayRoutes(router: Router<Env>): void {
     } catch {
       throw new HttpError(400, "invalid_json", "Invalid JSON body.");
     }
-    if (!Array.isArray(body.messages) || body.messages.length === 0) {
-      throw new HttpError(422, "missing_field", "messages is required.");
-    }
+    const messages = sanitizeMessages(body.messages);
     const tier = (body.tier ?? "light") as Tier;
     if (!TIERS.includes(tier)) throw new HttpError(422, "invalid_field", "tier must be light, smart or heavy.");
 
     await rateLimit(env, `chat:${session.sub}`, 60, 60);
 
     const model = modelFor(env, tier);
-    const maxTokens = Math.min(Number(body.max_tokens) || DEFAULT_MAX_TOKENS, MAX_TOKENS_CAP);
-    const promptChars = JSON.stringify(body.messages).length + (body.tools ? JSON.stringify(body.tools).length : 0);
+    const maxTokens = Math.min(Math.max(1, Number(body.max_tokens) || DEFAULT_MAX_TOKENS), MAX_TOKENS_CAP);
+    const temperatureRaw = typeof body.temperature === "number" ? body.temperature : 0.2;
+    if (!Number.isFinite(temperatureRaw) || temperatureRaw < 0 || temperatureRaw > MAX_TEMPERATURE) {
+      throw new HttpError(422, "invalid_field", `temperature must be between 0 and ${MAX_TEMPERATURE}.`);
+    }
+    const promptChars = JSON.stringify(messages).length + (body.tools ? JSON.stringify(body.tools).length : 0);
     const need = Math.round(worstCaseUsd(model, promptChars, maxTokens) * 1_000_000);
 
     // Hold the worst case first; throws 402 when the account or the desk cannot cover it.
@@ -54,8 +83,8 @@ export function gatewayRoutes(router: Router<Env>): void {
 
     const payload: Record<string, unknown> = {
       model,
-      messages: body.messages,
-      temperature: typeof body.temperature === "number" ? body.temperature : 0.2,
+      messages,
+      temperature: temperatureRaw,
       max_tokens: maxTokens,
       stream: false,
     };
@@ -86,7 +115,8 @@ export function gatewayRoutes(router: Router<Env>): void {
     const promptTokens = Number(usage?.prompt_tokens) || (usage ? 0 : Math.ceil(promptChars / 3));
     const completionTokens = Number(usage?.completion_tokens) || (usage ? 0 : maxTokens);
     const cost = costUsd(model, promptTokens, completionTokens);
-    const costU = Math.round(cost * 1_000_000);
+    // Never settle more than was reserved (token estimate can undercount chars/3).
+    const costU = Math.min(need, Math.round(cost * 1_000_000));
 
     await settle(env, session.sub, need, { tier, model, costU, promptTokens, completionTokens });
 
@@ -97,7 +127,7 @@ export function gatewayRoutes(router: Router<Env>): void {
       tier,
       model,
       result,
-      metering: { prompt_tokens: promptTokens, completion_tokens: completionTokens, cost_usd: cost },
+      metering: { prompt_tokens: promptTokens, completion_tokens: completionTokens, cost_usd: costU / 1_000_000 },
       account_budget: { ...accountBudget, unmetered: !!session.is_owner },
     });
   });

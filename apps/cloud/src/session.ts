@@ -42,6 +42,8 @@ function equal(a: Uint8Array, b: Uint8Array): boolean {
   return diff === 0;
 }
 
+const KNOWN_ROLES = new Set(["operator_owner", "guest_fenced", "judge_readonly"]);
+
 export async function verifySession(env: Env, token: string): Promise<Session | null> {
   const secret = env.DESK_AUTH_SECRET || "";
   // Fail closed: a missing, default or short secret would make every token forgeable.
@@ -52,6 +54,9 @@ export async function verifySession(env: Env, token: string): Promise<Session | 
     if (!equal(await hmac(secret, body), b64urlToBytes(sig))) return null;
     const payload = JSON.parse(new TextDecoder().decode(b64urlToBytes(body))) as Session;
     if (!payload?.sub || Number(payload.exp) < nowSec()) return null;
+    if (!KNOWN_ROLES.has(String(payload.role || ""))) return null;
+    // Evaluators are never owners, even if a mistyped mint set the flag.
+    if (payload.role === JUDGE_ROLE) payload.is_owner = false;
     return payload;
   } catch {
     return null;
