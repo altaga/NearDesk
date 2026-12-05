@@ -142,10 +142,10 @@ export default function LoginPage() {
               />
             </div>
             <h1 className="text-lg font-semibold text-[#EDEDEF] tracking-tight">
-              Connect NEAR Wallet
+              Sign in to the desk
             </h1>
             <p className="text-xs text-[#7E8492] max-w-xs">
-              Sign in with your wallet to authenticate and control your sovereign edge node.
+              Authenticate as the operator to reach your remote boards and their agents through the cloud relay.
             </p>
           </div>
 

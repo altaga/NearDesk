@@ -3,9 +3,9 @@ import "./globals.css";
 import { PwaRegister } from "../components/PwaRegister";
 
 export const metadata: Metadata = {
-  title: "NearDesk — Sovereign Edge AI Operator Desk for NEAR Protocol",
+  title: "NearDesk — Remote agent desk for edge hardware",
   description:
-    "Autonomous Edge AI Node on NVIDIA Jetson powered by NEAR Chain Signatures, NEAR Intents & TEE Verifiable Cloud.",
+    "Pair outbound-only boards, reach their agents through a cloud relay, and keep every risky action behind a human Approval Gate.",
   manifest: "/manifest.webmanifest",
   appleWebApp: { capable: true, title: "NearDesk", statusBarStyle: "black-translucent" },
 };

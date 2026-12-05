@@ -4,16 +4,12 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import {
   ShieldCheck,
-  Terminal,
   Radio,
   ArrowRight,
   Lock,
   Zap,
-  Activity,
   ExternalLink,
   ChevronRight,
-  Flame,
-  CheckCircle2,
   HardDrive,
   Network,
 } from "lucide-react";
@@ -30,7 +26,6 @@ export default function PresentationPage() {
     setIsCheckingSession(false);
   }, []);
 
-  // Elevate the header once the page starts scrolling
   useEffect(() => {
     const onScroll = () => setIsScrolled(window.scrollY > 8);
     onScroll();
@@ -38,7 +33,6 @@ export default function PresentationPage() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  // Boot loader while the stored session is read on refresh.
   if (isCheckingSession) {
     return (
       <BootScreen
@@ -50,7 +44,6 @@ export default function PresentationPage() {
 
   return (
     <div className="min-h-screen w-full bg-[#07080A] text-[#EDEDEF] flex flex-col font-sans selection:bg-[#00EC97]/20 selection:text-[#00EC97]">
-      {/* 1. Header / Navbar */}
       <header
         className={`sticky top-0 z-40 w-full border-b transition-all duration-300 ${
           isScrolled
@@ -58,11 +51,9 @@ export default function PresentationPage() {
             : "border-[#12151C]/80 bg-[#07080A]/70 backdrop-blur-md"
         }`}
       >
-        {/* Hairline accent under the bar */}
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-transparent via-[#00EC97]/35 to-transparent" />
 
         <div className="relative mx-auto grid h-16 max-w-6xl grid-cols-[1fr_auto_1fr] items-center gap-4 px-6">
-          {/* Brand */}
           <Link href="/" className="group col-start-1 flex items-center gap-2.5 min-w-0 justify-self-start">
             <img
               src="/logos/logo-symbol-color-dark.png"
@@ -74,25 +65,23 @@ export default function PresentationPage() {
                 Near<span className="text-[#00EC97]">Desk</span>
               </span>
               <span className="mt-[5px] hidden truncate text-[10px] font-medium uppercase tracking-[0.16em] text-[#5F6675] sm:block">
-                Sovereign Edge AI
+                Remote Agent Desk
               </span>
             </span>
           </Link>
 
-          {/* Center Live Status Cluster — truly centered via grid, not flex */}
           <div className="col-start-2 hidden justify-self-center lg:block">
             <div className="flex items-center gap-3 rounded-full border border-[#171B23] bg-[#0A0C11]/80 px-4 py-1.5">
-              <span className="text-[11px] tracking-tight text-[#7E8492]">Jetson Nano</span>
+              <span className="text-[11px] tracking-tight text-[#7E8492]">Outbound board</span>
               <span className="h-3 w-px bg-[#232833]" />
-              <span className="text-[11px] tracking-tight text-[#7E8492]">WebRTC P2P</span>
+              <span className="text-[11px] tracking-tight text-[#7E8492]">Cloud relay</span>
               <span className="h-3 w-px bg-[#232833]" />
               <span className="text-[11px] font-medium tracking-tight text-[#00EC97]">
-                NEAR Protocol
+                Approval Gate
               </span>
             </div>
           </div>
 
-          {/* Actions */}
           <div className="col-start-3 flex items-center justify-end gap-2.5 justify-self-end">
             {walletSession?.connected ? (
               <Link
@@ -115,25 +104,24 @@ export default function PresentationPage() {
         </div>
       </header>
 
-      {/* 2. Hero Section */}
       <section className="relative px-6 pt-16 pb-20 max-w-6xl mx-auto flex flex-col items-center text-center">
-        {/* Glow ambient background */}
         <div className="absolute top-1/3 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[550px] h-[280px] bg-[#00EC97]/5 blur-[120px] pointer-events-none rounded-full" />
 
         <div className="inline-flex items-center gap-2 px-3 py-1 bg-[#10131A] border border-[#1E232E] rounded-full text-xs font-mono text-[#00EC97] mb-6">
-          <ShieldCheck className="w-3.5 h-3.5" />
-          <span>Zero-Cloud Cryptographic Sovereignty</span>
+          <Radio className="w-3.5 h-3.5" />
+          <span>Remote agents on outbound-only hardware</span>
         </div>
 
         <h1 className="text-4xl md:text-5xl lg:text-6xl font-semibold tracking-tight text-[#EDEDEF] max-w-3xl leading-[1.12]">
-          Physical AI Operator Desk for NVIDIA Jetson.
+          Run agents on real boards. Operate them from anywhere.
         </h1>
 
         <p className="mt-5 text-base md:text-lg text-[#858B99] max-w-2xl leading-relaxed">
-          Local edge intelligence meets NEAR Protocol. Direct peer-to-peer WebRTC transport, on-chain cryptographic hardware fencing, and autonomous hybrid model routing.
+          Pair a Jetson once. The board dials out to a cloud relay and never opens an inbound port.
+          Your desk reaches the agent through that link—shell, files, jobs, chat—with every risky
+          action waiting in an Approval Gate.
         </p>
 
-        {/* CTAs */}
         <div className="mt-8 flex flex-wrap items-center justify-center gap-3.5">
           {walletSession?.connected ? (
             <Link
@@ -149,40 +137,38 @@ export default function PresentationPage() {
               className="px-5 py-2.5 bg-[#00EC97] hover:bg-[#00D687] text-[#08090C] font-semibold text-sm rounded transition-all flex items-center gap-2 shadow-lg shadow-[#00EC97]/10"
             >
               <Lock className="w-4 h-4" />
-              <span>Connect Wallet & Enter Desk</span>
+              <span>Sign in & Enter Desk</span>
             </Link>
           )}
         </div>
 
-        {/* Quick Specs Strip */}
         <div className="mt-14 w-full grid grid-cols-2 md:grid-cols-4 gap-3 text-left">
           <div className="p-4 bg-[#0B0D11] border border-[#171A21] rounded">
-            <span className="text-[10px] font-mono uppercase text-[#6B7280]">Transport Layer</span>
-            <div className="text-sm font-semibold text-[#EDEDEF] mt-0.5">WebRTC P2P DataChannels</div>
-            <p className="text-[11px] text-[#717786] mt-1">Zero cloud relay in terminal or telemetry streams</p>
+            <span className="text-[10px] font-mono uppercase text-[#6B7280]">Path</span>
+            <div className="text-sm font-semibold text-[#EDEDEF] mt-0.5">Desk → Relay → Board</div>
+            <p className="text-[11px] text-[#717786] mt-1">Browser never dials the board directly after setup</p>
           </div>
 
           <div className="p-4 bg-[#0B0D11] border border-[#171A21] rounded">
-            <span className="text-[10px] font-mono uppercase text-[#6B7280]">Authentication</span>
-            <div className="text-sm font-semibold text-[#EDEDEF] mt-0.5">NEAR Ed25519 Signatures</div>
-            <p className="text-[11px] text-[#717786] mt-1">Verified on-chain via official NEAR RPC nodes</p>
+            <span className="text-[10px] font-mono uppercase text-[#6B7280]">Board posture</span>
+            <div className="text-sm font-semibold text-[#EDEDEF] mt-0.5">Outbound-only WebSocket</div>
+            <p className="text-[11px] text-[#717786] mt-1">No public IP, VPN, or inbound port required</p>
           </div>
 
           <div className="p-4 bg-[#0B0D11] border border-[#171A21] rounded">
-            <span className="text-[10px] font-mono uppercase text-[#6B7280]">Model Router</span>
-            <div className="text-sm font-semibold text-[#EDEDEF] mt-0.5">NEAR AI Cloud</div>
-            <p className="text-[11px] text-[#717786] mt-1">Cloud inference (TEE Enclaves) from the board</p>
+            <span className="text-[10px] font-mono uppercase text-[#6B7280]">Control</span>
+            <div className="text-sm font-semibold text-[#EDEDEF] mt-0.5">Human Approval Gate</div>
+            <p className="text-[11px] text-[#717786] mt-1">Commands, file diffs, and spends wait for you</p>
           </div>
 
           <div className="p-4 bg-[#0B0D11] border border-[#171A21] rounded">
-            <span className="text-[10px] font-mono uppercase text-[#6B7280]">Hardware Target</span>
-            <div className="text-sm font-semibold text-[#EDEDEF] mt-0.5">NVIDIA Jetson Nano 4GB</div>
-            <p className="text-[11px] text-[#717786] mt-1">Full Tegrastats, thermal sensors & GPIO control</p>
+            <span className="text-[10px] font-mono uppercase text-[#6B7280]">Hardware</span>
+            <div className="text-sm font-semibold text-[#EDEDEF] mt-0.5">NVIDIA Jetson / emulator</div>
+            <p className="text-[11px] text-[#717786] mt-1">Real processes, real telemetry—nothing faked on the desk</p>
           </div>
         </div>
       </section>
 
-      {/* 3. Deep Architecture Pillars */}
       <section className="px-6 py-16 border-t border-[#13161D] bg-[#090B0E]/60">
         <div className="max-w-6xl mx-auto flex flex-col gap-10">
           <div>
@@ -190,72 +176,71 @@ export default function PresentationPage() {
               System Architecture
             </span>
             <h2 className="text-2xl md:text-3xl font-semibold text-[#EDEDEF] mt-1.5 tracking-tight">
-              Designed for physical edge sovereignty.
+              Remote agents first. NEAR as the multichain engine underneath.
             </h2>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-            {/* Pillar 1: WebRTC P2P */}
             <div className="p-6 bg-[#0C0E13] border border-[#1B1F28] rounded flex flex-col justify-between">
               <div>
                 <div className="w-9 h-9 rounded bg-[#131720] border border-[#212734] flex items-center justify-center text-[#00EC97] mb-4">
                   <Network className="w-4 h-4" />
                 </div>
                 <h3 className="text-base font-semibold text-[#EDEDEF] tracking-tight">
-                  P2P Direct Encrypted Channels
+                  Cloud relay as the only path
                 </h3>
                 <p className="text-xs text-[#7E8492] mt-2 leading-relaxed">
-                  Terminal keystrokes, remote shell stdout, files, and tegrastats telemetry communicate directly between browser and Jetson using SCTP over DTLS/UDP. STUN is used strictly for ICE candidate discovery, eliminating third-party data proxies.
+                  After pairing, every desk call is browser → Vercel → Cloudflare Worker → Durable
+                  Object → the board&apos;s own outbound socket. Setup is the only local step; the
+                  web never stores a board address for day-to-day work.
                 </p>
               </div>
               <div className="mt-5 pt-4 border-t border-[#161A22] text-[11px] font-mono text-[#00EC97]">
-                Latency: Sub-millisecond on LAN
+                Optional LAN WebRTC is an accel, not the product
               </div>
             </div>
 
-            {/* Pillar 2: NEAR Fencing */}
             <div className="p-6 bg-[#0C0E13] border border-[#1B1F28] rounded flex flex-col justify-between">
               <div>
                 <div className="w-9 h-9 rounded bg-[#131720] border border-[#212734] flex items-center justify-center text-[#00EC97] mb-4">
                   <ShieldCheck className="w-4 h-4" />
                 </div>
                 <h3 className="text-base font-semibold text-[#EDEDEF] tracking-tight">
-                  On-Chain Cryptographic Fencing
+                  Operator owns the board; agent waits
                 </h3>
                 <p className="text-xs text-[#7E8492] mt-2 leading-relaxed">
-                  Destructive shell actions, firmware patches, and agent executions require mathematical proof from authorized NEAR access keys. Zero Web2 session spoofing: all commands verify cryptographic signatures against the blockchain state trie.
+                  Only the account that claimed the board can reach it through the cloud. The board
+                  re-verifies the signed operator session itself. Shell, existing-file edits, and
+                  spends sit in the Approval Gate until you authorize them.
                 </p>
               </div>
               <div className="mt-5 pt-4 border-t border-[#161A22] text-[11px] font-mono text-[#00EC97]">
-                Standard: NEP-413 Ed25519 Verify
+                Fail-closed sessions on web, cloud, and board
               </div>
             </div>
 
-            {/* Pillar 3: Hybrid LLM Router */}
             <div className="p-6 bg-[#0C0E13] border border-[#1B1F28] rounded flex flex-col justify-between">
               <div>
                 <div className="w-9 h-9 rounded bg-[#131720] border border-[#212734] flex items-center justify-center text-[#00EC97] mb-4">
                   <Zap className="w-4 h-4" />
                 </div>
                 <h3 className="text-base font-semibold text-[#EDEDEF] tracking-tight">
-                  NEAR AI Cloud & Sovereign Budget
+                  Agent on the edge, credit in the cloud
                 </h3>
                 <p className="text-xs text-[#7E8492] mt-2 leading-relaxed">
-                  The board holds the keys, the approval gates and the hardware. Every reasoning
-                  call runs in the NEAR AI Cloud (DeepSeek V3, attested) with verifiable TEE
-                  hardware attestation and strict NEAR budget metering. No local model server
-                  runs on the board.
+                  Nova runs tools on the device. AI completions and the credit ledger live in the
+                  cloud—boards never hold the AI key. The board sends a tier; the Worker picks the
+                  model, charges the account, and returns the completion.
                 </p>
               </div>
               <div className="mt-5 pt-4 border-t border-[#161A22] text-[11px] font-mono text-[#00EC97]">
-                Modes: Local-Fast (board facts, no tokens) · NEAR AI Cloud (reasoning)
+                Light · Smart · Heavy (+ Local when the board has it)
               </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* 4. Minimalist Swiss Footer */}
       <footer className="mt-auto px-6 py-6 border-t border-[#13161D] bg-[#07080A] flex flex-col md:flex-row items-center justify-between gap-3 text-xs text-[#6B7280] font-mono">
         <div className="flex items-center gap-2.5">
           <img
@@ -263,28 +248,23 @@ export default function PresentationPage() {
             alt="NearDesk Logo"
             className="w-4 h-4 object-contain opacity-85"
           />
-          <span>NearDesk Physical Edge Platform</span>
+          <span>NearDesk</span>
           <span>·</span>
-          <span>Open-Source Hardware Operator</span>
+          <span>Remote agent desk for edge hardware</span>
         </div>
 
         <div className="flex items-center gap-4">
+          <Link href="/judging" className="hover:text-[#00EC97] transition-colors flex items-center gap-1">
+            <HardDrive className="w-3 h-3" />
+            <span>Try read-only demo</span>
+          </Link>
           <a
-            href="https://docs.near.org"
+            href="https://github.com/altaga/NearDesk"
             target="_blank"
             rel="noopener noreferrer"
             className="hover:text-[#00EC97] transition-colors flex items-center gap-1"
           >
-            <span>NEAR Docs</span>
-            <ExternalLink className="w-3 h-3" />
-          </a>
-          <a
-            href="https://testnet.nearblocks.io"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="hover:text-[#00EC97] transition-colors flex items-center gap-1"
-          >
-            <span>NearBlocks Explorer</span>
+            <span>Source</span>
             <ExternalLink className="w-3 h-3" />
           </a>
         </div>
