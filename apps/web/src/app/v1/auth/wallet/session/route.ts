@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { verifySessionToken } from "../../../../../lib/server/session";
+import { issueSessionToken, verifySessionToken } from "../../../../../lib/server/session";
 import {
   clearSessionCookie,
   readSessionCookie,
@@ -8,6 +8,9 @@ import {
   setSessionCookie,
   SESSION_COOKIE_MAX_AGE,
 } from "../../../../../lib/server/sessionCookie";
+
+/** Short-lived Bearer for cross-origin local board setup only — never echo the cookie. */
+const SETUP_BEARER_TTL_SECONDS = 120;
 
 export const dynamic = "force-dynamic";
 
@@ -110,8 +113,9 @@ export async function DELETE(req: Request) {
 /**
  * POST /v1/auth/wallet/session/setup-bearer
  *
- * Re-hydrate an in-memory Bearer for rare cross-origin local board setup
- * (board IP). Same-origin only; CSRF header required. Never written to storage.
+ * Mint a short-lived in-memory Bearer for rare cross-origin local board setup
+ * (board IP). Same-origin only; CSRF header required. Never echoes the
+ * HttpOnly cookie value (XSS must not exfiltrate the long-lived session).
  */
 export async function POST(req: Request) {
   const csrf = requireDeskClientHeader(req);
@@ -124,10 +128,18 @@ export async function POST(req: Request) {
   if (!payload) {
     return NextResponse.json({ detail: "Invalid or expired operator session." }, { status: 401 });
   }
+  const setupToken = issueSessionToken({
+    accountId: payload.sub,
+    publicKey: payload.pk,
+    role: payload.role,
+    isOwner: payload.is_owner,
+    network: payload.network,
+    ttlSeconds: SETUP_BEARER_TTL_SECONDS,
+  });
   return NextResponse.json({
-    token,
+    token: setupToken,
     account_id: payload.sub,
     role: payload.role,
-    expires_at: payload.exp,
+    expires_at: Math.floor(Date.now() / 1000) + SETUP_BEARER_TTL_SECONDS,
   });
 }

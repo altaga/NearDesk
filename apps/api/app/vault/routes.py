@@ -4,16 +4,15 @@ from fastapi import APIRouter, HTTPException, Depends
 from pydantic import BaseModel, Field
 from typing import List, Dict
 
-from app.auth.dependencies import require_session
+from app.auth.dependencies import require_owner
 
 from . import service
 
 router = APIRouter(
     prefix="/v1/vault",
     tags=["vault"],
-    # The vault holds encrypted secrets: only a verified operator session
-    # may list, write or delete them.
-    dependencies=[Depends(require_session)],
+    # The vault holds encrypted secrets: owner only (never guest_fenced).
+    dependencies=[Depends(require_owner)],
 )
 
 

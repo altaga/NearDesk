@@ -9,12 +9,15 @@ Nothing is faked: the status reports the engine actually in use.
 """
 
 import asyncio
+import ipaddress
 import logging
 import os
 import re
+import socket
 import time
 from pathlib import Path
 from typing import Any, Dict, Optional
+from urllib.parse import urlparse
 
 log = logging.getLogger(__name__)
 
@@ -25,6 +28,38 @@ NO_CHROMIUM = (
     "This board has no Chromium installed (Playwright is missing), so it cannot click or type. "
     "Install it with: pip install playwright && playwright install chromium"
 )
+
+_BLOCKED_HOSTS = frozenset({
+    "localhost",
+    "metadata.google.internal",
+    "metadata.google",
+    "metadata",
+})
+
+
+def public_http_url_or_error(url: str) -> Optional[str]:
+    """Refuse loopback / link-local / private / metadata hosts (SSRF). None = ok."""
+    try:
+        parsed = urlparse(url)
+    except Exception:
+        return "Invalid URL."
+    if parsed.scheme not in ("http", "https"):
+        return "Only http(s) URLs can be opened."
+    host = (parsed.hostname or "").strip().lower()
+    if not host or host in _BLOCKED_HOSTS:
+        return "Internal addresses cannot be opened."
+    try:
+        infos = socket.getaddrinfo(host, None, proto=socket.IPPROTO_TCP)
+    except (socket.gaierror, OSError):
+        return None  # let the fetch fail normally
+    for info in infos:
+        try:
+            ip = ipaddress.ip_address(info[4][0])
+        except (ValueError, IndexError):
+            continue
+        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast:
+            return "Internal/private addresses cannot be opened."
+    return None
 
 
 def _playwright_available() -> bool:
@@ -117,6 +152,9 @@ class BrowserRuntime:
         if action in ("open", "navigate"):
             if not url:
                 return {"ok": False, "error": "navigate needs a url"}
+            blocked = public_http_url_or_error(url)
+            if blocked:
+                return {"ok": False, "error": blocked}
             if chromium:
                 page = await self._ensure_page()
                 await page.goto(url, timeout=15000, wait_until="domcontentloaded")
@@ -149,11 +187,17 @@ class BrowserRuntime:
     async def _fetch_over_http(self, url: str, action: str) -> Dict[str, Any]:
         import httpx
 
+        blocked = public_http_url_or_error(url)
+        if blocked:
+            return {"ok": False, "error": blocked}
         try:
-            async with httpx.AsyncClient(timeout=10.0, follow_redirects=True) as client:
+            # No automatic redirects: an open redirect must not land on an internal host.
+            async with httpx.AsyncClient(timeout=10.0, follow_redirects=False) as client:
                 res = await client.get(url, headers={"user-agent": "NearDesk-board/1"})
         except Exception as fe:
             return {"ok": False, "error": f"Could not open {url}: {fe}"}
+        if res.is_redirect:
+            return {"ok": False, "error": "Redirects are not followed from the HTTP fallback."}
         html = res.text[:200_000]
         m = re.search(r"<title[^>]*>(.*?)</title>", html, re.I | re.S)
         body = re.sub(r"<(script|style)[^>]*>.*?</(?:script|style)>", " ", html, flags=re.I | re.S)

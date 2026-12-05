@@ -27,7 +27,11 @@ export function normalizeAccount(accountId: string): string {
   return account;
 }
 
-export const ceilingU = (env: Env) => toMicro(Number(env.DESK_CEILING_USD) || 10);
+/** Desk-wide AI ceiling in micro-USD. Non-finite / non-positive env values fall back to $10. */
+export const ceilingU = (env: Env) => {
+  const raw = Number(env.DESK_CEILING_USD);
+  return toMicro(Number.isFinite(raw) && raw > 0 ? raw : 10);
+};
 
 type Row = {
   account_id: string;

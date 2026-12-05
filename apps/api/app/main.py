@@ -293,8 +293,8 @@ async def read_file_endpoint(path: str = Query(...), session: Dict[str, Any] = D
     return res
 
 @app.post("/v1/edge/files/write")
-async def write_file_endpoint(req: WriteFileRequest, session: Dict[str, Any] = Depends(require_session)):
-    """Write content to workspace file."""
+async def write_file_endpoint(req: WriteFileRequest, session: Dict[str, Any] = Depends(require_owner)):
+    """Write content to workspace file (owner only)."""
     return fs_write(req.path, req.content)
 
 
@@ -310,14 +310,14 @@ class UploadRequest(BaseModel):
     content_base64: str
 
 @app.post("/v1/edge/files/mkdir")
-async def files_mkdir(req: PathRequest, session: Dict[str, Any] = Depends(require_session)):
+async def files_mkdir(req: PathRequest, session: Dict[str, Any] = Depends(require_owner)):
     res = fs_mkdir(req.path)
     if not res.get("ok"):
         raise HTTPException(status_code=422, detail=res.get("error"))
     return res
 
 @app.post("/v1/edge/files/delete")
-async def files_delete(req: PathRequest, session: Dict[str, Any] = Depends(require_session)):
+async def files_delete(req: PathRequest, session: Dict[str, Any] = Depends(require_owner)):
     """Operator-only (the agent has no delete tool)."""
     res = fs_delete(req.path)
     if not res.get("ok"):
@@ -325,14 +325,14 @@ async def files_delete(req: PathRequest, session: Dict[str, Any] = Depends(requi
     return res
 
 @app.post("/v1/edge/files/rename")
-async def files_rename(req: RenameRequest, session: Dict[str, Any] = Depends(require_session)):
+async def files_rename(req: RenameRequest, session: Dict[str, Any] = Depends(require_owner)):
     res = fs_rename(req.path, req.new_name)
     if not res.get("ok"):
         raise HTTPException(status_code=422, detail=res.get("error"))
     return res
 
 @app.post("/v1/edge/files/upload")
-async def files_upload(req: UploadRequest, session: Dict[str, Any] = Depends(require_session)):
+async def files_upload(req: UploadRequest, session: Dict[str, Any] = Depends(require_owner)):
     import base64, binascii
     try:
         raw = base64.b64decode(req.content_base64, validate=True)
@@ -429,8 +429,8 @@ async def job_logs(job_id: str, tail: int = 8000, session: Dict[str, Any] = Depe
     return {"job_id": job_id, "logs": text}
 
 @app.post("/v1/jobs/{job_id}/cancel")
-async def cancel_job(job_id: str, session: Dict[str, Any] = Depends(require_session)):
-    """Stop a running edge daemon or task."""
+async def cancel_job(job_id: str, session: Dict[str, Any] = Depends(require_owner)):
+    """Stop a running edge daemon or task (owner only)."""
     ok = jobs_manager.cancel_job(job_id)
     if not ok:
         raise HTTPException(status_code=404, detail="Job not found")
@@ -445,8 +445,8 @@ async def get_memory(session: Dict[str, Any] = Depends(require_session)):
     return memory_manager.get_memory()
 
 @app.post("/v1/memory")
-async def save_memory(req: SaveMemoryRequest, session: Dict[str, Any] = Depends(require_session)):
-    """Save persistent instructions and operator preferences."""
+async def save_memory(req: SaveMemoryRequest, session: Dict[str, Any] = Depends(require_owner)):
+    """Save persistent instructions and operator preferences (owner only)."""
     return memory_manager.save_memory(req.content)
 
 # -------------------------------------------------------------
@@ -515,13 +515,13 @@ def _swap_row(req) -> Dict[str, Any]:
     }
 
 @app.get("/v1/near/intents/swaps")
-async def intent_swaps(session: Dict[str, Any] = Depends(require_session)):
+async def intent_swaps(session: Dict[str, Any] = Depends(require_owner)):
     """The swaps this board was asked to do, newest first, with how far each got."""
     rows = [_swap_row(r) for r in approval_manager._requests.values() if r.action_type == "intent_swap"]
     return {"swaps": sorted(rows, key=lambda r: r["created_at"], reverse=True)[:20]}
 
 @app.get("/v1/near/intents/swaps/{approval_id}/status")
-async def intent_swap_status(approval_id: str, session: Dict[str, Any] = Depends(require_session)):
+async def intent_swap_status(approval_id: str, session: Dict[str, Any] = Depends(require_owner)):
     """Where the solver network says this swap is (1Click status of its deposit address)."""
     req = approval_manager.get_by_id(approval_id)
     if not req or req.action_type != "intent_swap":
@@ -812,15 +812,15 @@ async def start_research(req: ResearchRequest, session: Dict[str, Any] = Depends
     return {"session_id": sess["id"], **started}
 
 @app.get("/v1/approvals")
-async def list_pending_approvals(session: Dict[str, Any] = Depends(require_session)):
-    """List pending actions waiting for operator approval."""
+async def list_pending_approvals(session: Dict[str, Any] = Depends(require_owner)):
+    """List pending actions waiting for operator approval (owner only)."""
     return approval_manager.get_pending()
 
 @app.post("/v1/approvals/{request_id}/resolve")
 async def resolve_approval(
     request_id: str,
     req: ResolveApprovalRequest,
-    session: Dict[str, Any] = Depends(require_session),
+    session: Dict[str, Any] = Depends(require_owner),
 ):
     """Approve or reject a high-risk operation (shell command, chain signature, transfer)."""
     # The approver is the verified operator carried by the session,
@@ -1042,8 +1042,9 @@ class AuthVerifyRequest(BaseModel):
     recipient: Optional[str] = None
 
 @app.post("/v1/auth/challenge")
-async def create_auth_challenge(req: AuthChallengeRequest):
+async def create_auth_challenge(req: AuthChallengeRequest, request: Request):
     """Generate a cryptographic timestamped challenge for the operator's NEAR wallet."""
+    _peer_task_rate_limit(request)
     return near_auth_manager.generate_challenge(req.account_id)
 
 @app.post("/v1/auth/verify")

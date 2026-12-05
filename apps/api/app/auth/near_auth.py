@@ -62,7 +62,8 @@ def nep413_digest(
 
 # Active challenge cache: nonce -> { message, timestamp, board_id, account_id }
 _ACTIVE_CHALLENGES: Dict[str, Dict[str, Any]] = {}
-CHALLENGE_TTL_SECONDS = 300 # 5 minutes
+CHALLENGE_TTL_SECONDS = 300  # 5 minutes
+MAX_ACTIVE_CHALLENGES = 500
 
 class NearAuthManager:
     """
@@ -84,10 +85,19 @@ class NearAuthManager:
         """Generate a cryptographically random, timestamped challenge nonce for the operator."""
         board_status = pairing_manager.get_status()
         board_id = board_status.get("board_id") or identity.board_id()
-        
+
+        # Bound memory: drop expired first, then evict oldest if still full.
+        now = time.time()
+        expired = [k for k, v in _ACTIVE_CHALLENGES.items() if now - v["timestamp"] > CHALLENGE_TTL_SECONDS]
+        for k in expired:
+            _ACTIVE_CHALLENGES.pop(k, None)
+        while len(_ACTIVE_CHALLENGES) >= MAX_ACTIVE_CHALLENGES:
+            oldest = min(_ACTIVE_CHALLENGES, key=lambda k: _ACTIVE_CHALLENGES[k]["timestamp"])
+            _ACTIVE_CHALLENGES.pop(oldest, None)
+
         nonce = secrets.token_hex(16)
         ts = int(time.time())
-        
+
         message = (
             f"NearDesk Sovereign Auth\n"
             f"Board: {board_id}\n"
@@ -101,7 +111,7 @@ class NearAuthManager:
         # the right signature.
         sign_nonce = base64.b64encode(secrets.token_bytes(32)).decode("ascii")
         recipient = AUTH_RECIPIENT
-        
+
         _ACTIVE_CHALLENGES[nonce] = {
             "message": message,
             "timestamp": ts,
@@ -110,12 +120,6 @@ class NearAuthManager:
             "sign_nonce": sign_nonce,
             "recipient": recipient
         }
-        
-        # Clean expired
-        now = time.time()
-        expired = [k for k, v in _ACTIVE_CHALLENGES.items() if now - v["timestamp"] > CHALLENGE_TTL_SECONDS]
-        for k in expired:
-            _ACTIVE_CHALLENGES.pop(k, None)
             
         logger.info(f"[Auth] Generated challenge for {account_id} (nonce={nonce})")
         return {

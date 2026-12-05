@@ -362,9 +362,12 @@ async def dispatch_tool(name: str, arguments: Dict[str, Any], session_token: Opt
         return propose_or_write(arguments.get("path", ""), arguments.get("content", ""), str(arguments.get("reason", "")), bool(arguments.get("append")), session_id in _AUTO_WRITE_SESSIONS)
 
     elif name == "browser_open":
+        from app.browser.runtime import public_http_url_or_error
+
         url = str(arguments.get("url", ""))
-        if not url.startswith(("http://", "https://")):
-            return {"error": "Only http(s) URLs can be opened."}
+        blocked = public_http_url_or_error(url)
+        if blocked:
+            return {"error": blocked}
         return await browser_runtime.execute_action(action="navigate", url=url, selector=None, text=None)
 
     elif name == "browser_act":

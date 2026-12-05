@@ -92,11 +92,25 @@ export async function pollPairing(env: Env, pollToken: string) {
     if (row.expires_at < nowSec()) throw new HttpError(410, "pair_code_expired", "The pairing code expired before it was claimed.");
     return { status: "pending" as const };
   }
+  // Issue the device token exactly once. Concurrent polls must not overwrite
+  // an already-delivered hash (the board would keep the first token and lock out).
+  const device = await env.DB.prepare("SELECT owner_account, token_hash FROM devices WHERE id = ?1")
+    .bind(row.device_id)
+    .first<{ owner_account: string; token_hash: string | null }>();
+  if (!device) throw new HttpError(410, "device_missing", "Paired device record is gone.");
+  if (device.token_hash) {
+    await env.DB.prepare("DELETE FROM pair_codes WHERE code = ?1").bind(row.code).run();
+    throw new HttpError(410, "token_already_issued", "Device token was already delivered. Re-pair the board.");
+  }
   const deviceToken = randomToken();
-  const device = await env.DB.prepare("SELECT owner_account FROM devices WHERE id = ?1").bind(row.device_id).first<{ owner_account: string }>();
-  await env.DB.batch([
-    env.DB.prepare("UPDATE devices SET token_hash = ?1 WHERE id = ?2").bind(await sha256Hex(deviceToken), row.device_id),
-    env.DB.prepare("DELETE FROM pair_codes WHERE code = ?1").bind(row.code),
-  ]);
-  return { status: "paired" as const, device_id: row.device_id, device_token: deviceToken, owner_account: device?.owner_account ?? "" };
+  const tokenHash = await sha256Hex(deviceToken);
+  const issued = await env.DB.prepare("UPDATE devices SET token_hash = ?1 WHERE id = ?2 AND token_hash IS NULL")
+    .bind(tokenHash, row.device_id)
+    .run();
+  if ((issued.meta.changes ?? 0) !== 1) {
+    await env.DB.prepare("DELETE FROM pair_codes WHERE code = ?1").bind(row.code).run();
+    throw new HttpError(410, "token_already_issued", "Device token was already delivered. Re-pair the board.");
+  }
+  await env.DB.prepare("DELETE FROM pair_codes WHERE code = ?1").bind(row.code).run();
+  return { status: "paired" as const, device_id: row.device_id, device_token: deviceToken, owner_account: device.owner_account ?? "" };
 }
