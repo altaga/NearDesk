@@ -15,7 +15,9 @@ NearDesk is an **existing product** extended under ETHGlobal Continuity.
 - **Breaking (desk IA):** nav view id `near` → `chain`; “NEAR Hub” → “Chain” (still the NEAR-powered tools surface)
 - **Landing / SEO / README / login / chat / fleet / header:** relay-first copy; WebRTC labeled optional LAN accel
 - **Product:** chat surfaces honest “agent relay down” when the board has no outbound link; fleet shows RELAY UP/DOWN + short agent DID
+- **Security / a11y:** Next.js → 14.2.35; emulator + Worker CORS tightened; ownership oracle requires service credential; judge tools no longer list vault secrets; WCAG focus-visible / reduced-motion / equal-friction Approval Gate
+- **Docs:** `docs/ETHGLOBAL.md` Continuity story for judges
 
 ## How to judge
 
-Judge the **new work** (docs, IA, remote-agent UX honesty, and further features shipped during the event window). Do not treat the pre-existing relay/agent stack as if it were built during the hackathon—disclose it and build on it.
+Judge the **new work** (docs, IA, remote-agent UX honesty, security hardenings, and further features shipped during the event window). Do not treat the pre-existing relay/agent stack as if it were built during the hackathon—disclose it and build on it. Submission narrative: `docs/ETHGLOBAL.md`.
