@@ -224,7 +224,7 @@ export default function LoginPage() {
             alt="NearDesk"
             className="w-3.5 h-3.5 object-contain opacity-70"
           />
-          <span>NearDesk Physical Edge</span>
+          <span>Remote agent desk</span>
         </div>
       </footer>
     </div>

@@ -458,7 +458,7 @@ Fetches cryptographic TEE hardware attestation proof from NEAR AI Cloud.
 ## 3. Agent & Chat
 
 ### `POST /v1/chat`
-Sends messages to Nova (the NearDesk Sovereign Operator). Automatically executes tool dispatches or raises Approval Gates when high-risk actions are proposed.
+Sends messages to Nova (the board agent). Automatically executes tool dispatches or raises Approval Gates when high-risk actions are proposed.
 
 ---
 

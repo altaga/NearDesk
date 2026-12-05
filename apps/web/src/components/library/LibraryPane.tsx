@@ -44,7 +44,7 @@ export const LibraryPane: React.FC = () => {
             <div className="flex items-center gap-2">
               <BookOpen className="w-3.5 h-3.5 text-[#00EC97]" />
               <h2 className="text-xs font-semibold uppercase tracking-wider text-[#EDEDEF]">
-                Sovereign Agent Memory & Invariants
+                Agent memory & invariants
               </h2>
             </div>
             <button

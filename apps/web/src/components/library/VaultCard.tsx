@@ -60,7 +60,7 @@ export const VaultCard: React.FC = () => {
         <div className="flex items-center gap-2">
           <Key className="w-3.5 h-3.5 text-[#00EC97]" />
           <h3 className="text-xs font-semibold uppercase tracking-wider text-[#EDEDEF]">
-            Sovereign Secrets Vault
+            Board secrets vault
           </h3>
         </div>
         <div className="flex items-center gap-2">

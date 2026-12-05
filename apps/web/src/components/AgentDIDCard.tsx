@@ -67,7 +67,7 @@ export const AgentDIDCard: React.FC = () => {
       </div>
 
       <p className="text-[11px] text-[#7E8492] leading-relaxed">
-        Sovereign edge agent identity anchored cryptographically into NEAR key infrastructure.
+        This board&apos;s agent DID (`did:near:…`) comes from its on-device key. NEAR anchors ownership in the desk&apos;s multichain layer—not the product headline.
       </p>
 
       {/* DID URI Bar */}

@@ -88,7 +88,7 @@ export const WalletLoginModal: React.FC<WalletLoginModalProps> = ({
             </div>
             <div>
               <h2 className="text-sm font-semibold text-[#EDEDEF]">
-                Connect NEAR Wallet
+                Connect operator wallet
               </h2>
               <p className="text-[11px] text-[#7E8492]">
                 Switch or authenticate your operator identity

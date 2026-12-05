@@ -28,7 +28,7 @@ export const AgentEconomyCard: React.FC = () => {
           </h2>
         </div>
         <span className="text-[10px] font-mono text-[#7E8492]">
-          Peer Micro-Settlement
+          On-chain micro-payments
         </span>
       </div>
 

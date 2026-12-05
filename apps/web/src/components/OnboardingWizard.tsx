@@ -152,12 +152,12 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
             <div>
               <h3 id="wizard-title" className="text-xs font-semibold text-[#EDEDEF]">
                 {step === 1 && "Hardware Discovery & Interconnect"}
-                {step === 2 && "Sovereign Account & Key Provisioning"}
+                {step === 2 && "Operator wallet & board keys"}
                 {step === 3 && "Guardrails Verification & Activation"}
               </h3>
               <p className="text-[11px] text-[#7E8492]">
                 {step === 1 && "USB-C gadget interface, LAN broadcast, or a local board."}
-                {step === 2 && "Bind physical hardware root to your NEAR account."}
+                {step === 2 && "Link the board's on-device key to your signed-in operator account."}
                 {step === 3 && "Enforce $10 budget limit and approval gates."}
               </p>
             </div>
@@ -268,7 +268,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
         {step === 2 && (
           <div className="flex flex-col gap-3 font-mono text-xs">
             <div className="bg-[#090A0D] border border-[#1A1D24] rounded p-3 flex flex-col gap-1.5">
-              <span className="text-[10px] uppercase text-[#6B7280] tracking-wider">Sovereign Account Identifier</span>
+              <span className="text-[10px] uppercase text-[#6B7280] tracking-wider">Operator account</span>
               <div className="bg-[#101216] p-2 rounded text-[#00EC97] break-all text-[11px] border border-[#1E222A] font-medium">
                 {operatorAccount() || "No account connected"}
               </div>
