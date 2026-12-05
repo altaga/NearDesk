@@ -86,8 +86,14 @@ export const FleetPane: React.FC<FleetPaneProps> = ({ onOpenPairing, account, re
         </div>
       </div>
 
-      {/* The chain did not answer: the registry is unknown, not empty */}
-      {chainUnreachable ? (
+      {/* Five UX states: loading / error / empty / success (+ partial via RELAY DOWN on cards) */}
+      {registry === null && !chainUnreachable ? (
+        <div className="flex-1 flex flex-col gap-3 pt-2" aria-busy="true" aria-label="Loading fleet">
+          {[0, 1].map((i) => (
+            <div key={i} className="h-24 rounded border border-[#1A1D24] bg-[#0A0C0F] animate-pulse" />
+          ))}
+        </div>
+      ) : chainUnreachable ? (
         <div className="flex-1 flex flex-col items-center justify-center gap-4 text-center">
           <div className="w-14 h-14 rounded-xl bg-[#0A0C0F] border border-[#1E222A] flex items-center justify-center">
             <CircleSlash className="w-6 h-6 text-amber-400" />
