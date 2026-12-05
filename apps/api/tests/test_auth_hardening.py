@@ -124,6 +124,28 @@ def test_key_not_on_chain_is_rejected():
     assert _login(stranger, chal, stranger.nep413(chal))["verified"] is False
 
 
+def test_empty_onchain_keys_reject_even_implicit_accounts():
+    """An unused keypair whose hex is the account id still needs a FullAccess key on chain."""
+    key = _Key()
+    account = key.public.replace("ed25519:", "")
+    # Derive hex account from the raw pubkey when possible; otherwise use named account with empty keys.
+    try:
+        from app.near_chain.onchain import b58decode
+        account = b58decode(key.public.replace("ed25519:", "")).hex()
+    except Exception:
+        account = ACCOUNT
+    _setup([])  # chain answered: no keys
+    near_auth.pairing_manager.get_status = lambda: {
+        "board_id": "TESTBOARD",
+        "near_owner": account,
+        "authorized_operators": [account],
+    }
+    chal = near_auth_manager.generate_challenge(account)
+    res = _login(key, chal, key.nep413(chal), account_id=account)
+    assert res["verified"] is False
+    assert res.get("code") == "ACCOUNT_NOT_ONCHAIN"
+
+
 def test_only_full_access_keys_count():
     """The chain query must drop FunctionCall keys before they reach the check."""
     import httpx
