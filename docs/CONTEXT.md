@@ -111,6 +111,6 @@ Hackathon tracks addressed: **Privacy and Private AI**, **AI Security and Defens
 ## 8. Quick facts
 
 - Frontend: Vercel (`neardesk.vercel.app`). Cloud: Cloudflare Worker `neardesk-cloud` with D1 `neardesk` and a `RELAY` Durable Object. Backend on the board: FastAPI on port 8000.
-- Network: NEAR testnet today.
+- Network: NEAR **mainnet** in production (`NEAR_NETWORK` / `NEXT_PUBLIC_NEAR_NETWORK`). Testnet remains available for local/emulator work.
 - Design language: Swiss-style dark UI, NEAR emerald accent `#00EC97`.
-- More detail: `README.md`, `docs/ARCHITECTURE.md`, `docs/API.md`, `AGENTS.md`.
+- More detail: `README.md`, `docs/ARCHITECTURE.md`, `docs/API.md`, `AGENTS.md`, `SECURITY.md`.

@@ -144,7 +144,9 @@ the identifier with the serial the board reported, and leaves it empty
 otherwise. `apps/api/app/board/identity.py` is the single source of that
 convention (API, board agent and container entrypoint all follow it).
 
-The contract (testnet): `registry.neardesk-op-7708.testnet`.
+Production (mainnet) registry: implicit account
+`8f34aef046575250c7bcbb607e8f53588c615e80d916b8b915c6a060221c03a8`
+(see `AGENTS.md`). Testnet examples below use `registry.neardesk-op-7708.testnet`.
 Views: `registrations_for(owner)`, `all_registrations()`, `station_of(board_id)`,
 `owner_of(board_id)`, `registration_count()`.
 

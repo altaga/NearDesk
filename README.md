@@ -88,8 +88,18 @@ This repo is an existing product under active extension (ETHGlobal Continuity). 
 | `apps/board-agent` | Outbound agent on the board. |
 | `apps/board-emu` | Docker fake boards. |
 | `contracts/` | On-chain hardware registry (rules + thin contract). |
-| `docs` | Architecture, API, handoff. |
+| `docs` | Architecture, API, Continuity, handoff. |
 | `AGENTS.md` | Contract for any AI agent working in this repo. |
+| `SECURITY.md` | How to report issues and the non-negotiable security model. |
+| `.github/workflows/ci.yml` | API security tests, Worker typecheck, desk production build. |
+
+### Checks
+
+```bash
+npm run test:api:security   # fail-closed auth, judge readonly, workspace paths
+npm run typecheck:cloud     # Worker TypeScript
+npm run build:web           # desk production build
+```
 
 ## Built with
 
