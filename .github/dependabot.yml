@@ -1,0 +1,42 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /apps/web
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    labels: [dependencies, web]
+    groups:
+      next-ecosystem:
+        patterns: ["next", "eslint-config-next", "@next/*"]
+
+  - package-ecosystem: npm
+    directory: /apps/cloud
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    labels: [dependencies, cloud]
+
+  - package-ecosystem: pip
+    directory: /apps/api
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    labels: [dependencies, api]
+
+  - package-ecosystem: cargo
+    directory: /contracts/hardware_registry
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 3
+    labels: [dependencies, contracts]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 3
+    labels: [dependencies, ci]

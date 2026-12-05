@@ -91,7 +91,9 @@ This repo is an existing product under active extension (ETHGlobal Continuity). 
 | `docs` | Architecture, API, Continuity, handoff. |
 | `AGENTS.md` | Contract for any AI agent working in this repo. |
 | `SECURITY.md` | How to report issues and the non-negotiable security model. |
+| `CONTRIBUTING.md` | PR expectations and architecture rules that block merge. |
 | `.github/workflows/ci.yml` | API security tests, Worker typecheck, desk production build. |
+| `.github/dependabot.yml` | Weekly dependency update PRs for web, cloud, api, contracts. |
 
 ### Checks
 
@@ -100,6 +102,8 @@ npm run test:api:security   # fail-closed auth, judge readonly, workspace paths
 npm run typecheck:cloud     # Worker TypeScript
 npm run build:web           # desk production build
 ```
+
+See also `CONTRIBUTING.md` and `SECURITY.md`.
 
 ## Built with
 

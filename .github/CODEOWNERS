@@ -1,0 +1,11 @@
+# Default review for product-critical paths.
+* @altaga
+
+/apps/cloud/ @altaga
+/apps/web/src/app/v1/ @altaga
+/apps/web/src/lib/server/ @altaga
+/apps/api/app/auth/ @altaga
+/apps/api/app/cloudlink/ @altaga
+/contracts/ @altaga
+/AGENTS.md @altaga
+/SECURITY.md @altaga
