@@ -8,11 +8,19 @@ const PRICES: Record<string, Price> = {
   "z-ai/glm-5.3-flash": { input_per_m: 0.08, output_per_m: 0.5 },
 };
 
-/** Unknown models are priced like the most expensive tier, never as free. */
+/** Unknown models: high ceiling for reserve only — settle refuses unpriced models. */
 const FALLBACK: Price = { input_per_m: 2.0, output_per_m: 10.0 };
 
+function normalizeModel(model: string): string {
+  return (model || "").trim().toLowerCase();
+}
+
+export function knownPrice(model: string): Price | null {
+  return PRICES[normalizeModel(model)] ?? null;
+}
+
 export function priceOf(model: string): Price {
-  return PRICES[model.toLowerCase()] ?? FALLBACK;
+  return knownPrice(model) ?? FALLBACK;
 }
 
 export function costUsd(model: string, promptTokens: number, completionTokens: number): number {

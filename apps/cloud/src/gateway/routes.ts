@@ -4,7 +4,7 @@ import { Router } from "../router";
 import { rateLimit } from "../ratelimit";
 import { requireSession } from "../session";
 import { release, reserve, settle, getAccount } from "../budget/service";
-import { costUsd, worstCaseUsd } from "../pricing";
+import { costUsd, knownPrice, worstCaseUsd } from "../pricing";
 
 type Tier = "light" | "smart" | "heavy";
 const TIERS: Tier[] = ["light", "smart", "heavy"];
@@ -70,6 +70,14 @@ export function gatewayRoutes(router: Router<Env>): void {
     await rateLimit(env, `chat:${session.sub}`, 60, 60);
 
     const model = modelFor(env, tier);
+    // Refuse unpriced models: FALLBACK would over-reserve and over-bill by 10–50×.
+    if (!knownPrice(model)) {
+      throw new HttpError(
+        503,
+        "model_unpriced",
+        `Tier ${tier} maps to ${model}, which has no desk price entry. Update pricing.ts or the TIER_* vars.`
+      );
+    }
     const maxTokens = Math.min(Math.max(1, Number(body.max_tokens) || DEFAULT_MAX_TOKENS), MAX_TOKENS_CAP);
     const temperatureRaw = typeof body.temperature === "number" ? body.temperature : 0.2;
     if (!Number.isFinite(temperatureRaw) || temperatureRaw < 0 || temperatureRaw > MAX_TEMPERATURE) {
