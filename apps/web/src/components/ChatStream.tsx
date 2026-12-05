@@ -9,6 +9,7 @@ import {
   StoredChatMessage,
   createChatSession,
   fetchBoardCapabilities,
+  fetchFleetRegistry,
   BoardCapabilities,
   deleteChatSessions,
   getChatSession,
@@ -74,6 +75,7 @@ export const ChatStream: React.FC<ChatStreamProps> = ({
   const [sessions, setSessions] = useState<ChatSessionInfo[]>([]);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [progress, setProgress] = useState<string>("");
+  const [relayUp, setRelayUp] = useState<boolean | null>(null);
   const pollGen = useRef(0);
   const [input, setInput] = useState<string>("");
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -205,6 +207,22 @@ export const ChatStream: React.FC<ChatStreamProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Remote-agent presence: is any paired board's outbound relay up?
+  useEffect(() => {
+    let cancelled = false;
+    const tick = async () => {
+      const reg = await fetchFleetRegistry();
+      if (cancelled || !reg || reg.chain_error) return;
+      setRelayUp((reg.boards || []).some((b) => !!b.connected));
+    };
+    tick();
+    const id = setInterval(tick, 8000);
+    return () => {
+      cancelled = true;
+      clearInterval(id);
+    };
+  }, []);
+
   const handleSend = async (textToSend?: string) => {
     const text = textToSend || input;
     if (!text.trim() || loading) return;
@@ -276,6 +294,14 @@ export const ChatStream: React.FC<ChatStreamProps> = ({
       </div>
     </aside>
     <div className="flex flex-col flex-1 min-w-0">
+      {relayUp === false && (
+        <div
+          role="status"
+          className="px-3 py-1.5 text-[11px] font-mono text-amber-200 bg-amber-500/10 border-b border-amber-500/25"
+        >
+          Agent relay is down — waiting for the board to dial out. Open Fleet for RELAY status.
+        </div>
+      )}
       {/* Messages Scroll Area */}
       <div className="flex-1 overflow-y-auto p-5 flex flex-col gap-5">
         {messages.map((msg) => {
