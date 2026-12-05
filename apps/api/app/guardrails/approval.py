@@ -54,7 +54,10 @@ class ApprovalManager:
         req = self._requests.get(request_id)
         if not req:
             return None
-        
+        # Idempotent: a second click / concurrent resolve must not re-run shell or swap.
+        if req.status != "pending":
+            return req
+
         req.status = "approved" if approved else "rejected"
         req.resolved_at = time.time()
         req.resolved_by = resolved_by
