@@ -62,14 +62,18 @@ BOARD_ID = resolve_board_id()
 
 app = FastAPI(title=f"NearDesk Board ({BOARD_ID})", version="1.0.0")
 
-# Enable wide-open CORS so local desk (localhost:3000) and cloud desk (neardesk.vercel.app)
-# can probe and pair directly from the operator's browser.
+# Exact-origin allowlist for setup pairing from the desk (never * with credentials).
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=[
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+        "https://neardesk.vercel.app",
+    ],
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "X-NearDesk-Session"],
+    allow_origin_regex=r"https://.*\.vercel\.app",
 )
 
 # Active nonces for challenge verification

@@ -69,15 +69,12 @@ class WebRTCP2PClient {
 
     this.setState("connecting");
 
-    // The signed operator session identifies who opened the P2P channel.
-    let sessionToken: string | null = null;
-    try {
-      const raw = window.localStorage.getItem("neardesk_wallet_session");
-      const parsed = raw ? JSON.parse(raw) : null;
-      sessionToken = parsed?.connected && parsed?.token ? parsed.token : null;
-    } catch {
-      sessionToken = null;
-    }
+    // Lazy import avoids a wallet↔webrtc cycle. Session still lives in JS storage
+    // today; migrating to HttpOnly BFF cookies is tracked separately (RFC 10017).
+    const { getStoredWalletSession } = await import("./wallet");
+    const session = getStoredWalletSession();
+    const sessionToken =
+      session?.connected && session?.token ? session.token : null;
 
     try {
       // 1. Fetch public STUN servers for NAT Traversal
