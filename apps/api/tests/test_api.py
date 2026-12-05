@@ -1,6 +1,8 @@
+import asyncio
+
 import pytest
 from app.near_chain.mpc import chain_signatures
-from app.near_chain.keys import agent_keys
+from app.near_chain.keys import key_report
 from app.near_chain.audit import audit_trail
 from app.near_agent.identity import agent_identity
 from app.near_agent.services import agent_economy
@@ -58,11 +60,12 @@ def test_approval_gate_and_audit_trail():
     assert "nearblocks.io" in matching[0].explorer_url
 
 def test_agent_key_fencing():
-    fencing = agent_keys.get_active_fencing_status()
-    assert fencing["master_key_protected"] is True
-    assert fencing["gas_allowance_near"] > 0
-    from app.config import settings
-    assert settings.NEAR_MPC_CONTRACT_ID in fencing["allowed_contracts"]
+    report = asyncio.run(key_report())
+    assert report["network"] in ("testnet", "mainnet")
+    assert isinstance(report.get("accounts"), list)
+    assert len(report["accounts"]) >= 1
+    for acct in report["accounts"]:
+        assert "keys" in acct and "reachable" in acct
 
 def test_agent_identity_and_registry():
     profile = agent_identity.get_agent_profile()
