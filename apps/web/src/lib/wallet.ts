@@ -171,8 +171,8 @@ export function getStoredWalletSession(): WalletSession | null {
  * lands in the HttpOnly cookie—never in localStorage.
  */
 export async function applyRefreshedSession(token: string, role: "operator_owner" | "guest_fenced"): Promise<void> {
-  const current = getStoredWalletSession();
-  if (!current) return;
+  // Cookie rotation must not depend on localStorage UI metadata (private mode /
+  // cleared storage still need the owner session after pairing).
   setMemorySessionToken(token);
   const res = await fetch("/v1/auth/wallet/session", {
     method: "PUT",
@@ -186,7 +186,24 @@ export async function applyRefreshedSession(token: string, role: "operator_owner
   if (!res.ok) {
     throw new Error("Could not rotate the operator session cookie after pairing.");
   }
-  saveWalletSession({ ...current, role });
+  const current = getStoredWalletSession();
+  if (current) {
+    saveWalletSession({ ...current, role });
+    return;
+  }
+  // Rebuild minimal UI metadata from the BFF identity endpoint.
+  try {
+    const me = await fetch("/v1/auth/wallet/session", {
+      credentials: "same-origin",
+      cache: "no-store",
+    });
+    if (me.ok) {
+      const identity = (await me.json()) as WalletSessionIdentity;
+      restoreWalletSessionFromIdentity({ ...identity, role: role || identity.role });
+    }
+  } catch {
+    /* cookie is rotated; UI can hydrate on next boot */
+  }
 }
 
 export function saveWalletSession(session: WalletSession): void {
