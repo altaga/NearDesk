@@ -16,7 +16,7 @@ The idea is **User-Owned AI on User-Owned Hardware, with a NEAR account as the i
 
 | Part | Stack | Role |
 |---|---|---|
-| `apps/web` | Next.js 14, Tailwind, deployed on Vercel | Operator console: chat stream, telemetry, fleet, approvals, NEAR hub. Hosts wallet sign-in routes (`/v1/auth/wallet/*`) and thin proxies to the cloud. |
+| `apps/web` | Next.js 15, React 19, Tailwind, deployed on Vercel | Operator console: chat stream, telemetry, fleet, approvals, NEAR hub. Hosts wallet sign-in routes (`/v1/auth/wallet/*`) and thin proxies to the cloud. |
 | `apps/api` | FastAPI (Python 3.11) | The board API, running on the Jetson or emulator: tools, approvals, files, memory, chain signatures, intents, on-chain audit. Optional LAN WebRTC is an accel only. |
 | `apps/cloud` | Cloudflare Worker + D1 + Durable Objects | The only holder of the NEAR AI key and the AI-credit ledger. Also pairing, device registry and the remote relay. |
 | `apps/board-agent` | Python daemon | Runs on the board, dials **outbound** to the cloud relay. The board never exposes an inbound port. |

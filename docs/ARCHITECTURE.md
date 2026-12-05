@@ -33,7 +33,7 @@ Day-to-day desk traffic never dials the board address. Setup/pairing is the only
 ## 2. Component Breakdown
 
 ### A. Desk (`apps/web`)
-- Next.js 14 operator UI: chat, machine, board, library, chain, fleet.
+- Next.js 15 (React 19) operator UI: chat, machine, board, library, chain, fleet.
 - Wallet sign-in (`/v1/auth/wallet/*`), BFF session cookie, CSRF companion header on mutators.
 - Proxies: `/v1/budget*`, `/v1/cloud/*`, catch-all `/v1/*` → Worker relay.
 - No board URL in Vercel env for day-to-day work.
