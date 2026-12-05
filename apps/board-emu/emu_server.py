@@ -73,7 +73,6 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type", "X-NearDesk-Session"],
-    allow_origin_regex=r"https://.*\.vercel\.app",
 )
 
 # Active nonces for challenge verification

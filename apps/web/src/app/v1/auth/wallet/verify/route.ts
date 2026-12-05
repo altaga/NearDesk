@@ -78,9 +78,12 @@ async function resolveOwnership(accountId: string): Promise<boolean> {
   const base = (process.env.DESK_CLOUD_URL || "").trim().replace(/\/$/, "");
   if (!base) return false;
   try {
+    const service = (process.env.DESK_AUTH_SECRET || "").trim();
+    if (!service || service.length < 16) return false;
     const res = await fetch(`${base}/v1/ownership/${encodeURIComponent(accountId.toLowerCase())}`, {
       cache: "no-store",
       signal: AbortSignal.timeout(5000),
+      headers: { "x-desk-service": service },
     });
     if (!res.ok) return false;
     return (await res.json())?.is_owner === true;

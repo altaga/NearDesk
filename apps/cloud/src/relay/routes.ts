@@ -86,8 +86,13 @@ export function relayRoutes(router: Router<Env>): void {
     return json({ device: await setDemo(env, owner.sub, id, body.enabled) });
   });
 
-  /** Whether an account owns a paired board. The web app uses it when issuing a session. */
-  router.get("/v1/ownership/:account", async (_req, env, _ctx, { account }) => {
+  /** Whether an account owns a paired board. Server-to-server only (desk verify BFF). */
+  router.get("/v1/ownership/:account", async (req, env, _ctx, { account }) => {
+    const secret = (env.DESK_AUTH_SECRET || "").trim();
+    const presented = (req.headers.get("x-desk-service") || "").trim();
+    if (!secret || secret.length < 16 || !presented || presented !== secret) {
+      throw new HttpError(401, "unauthorized", "Service credential required.");
+    }
     return json({ is_owner: await isOwnerAccount(env, account.toLowerCase()) });
   });
 

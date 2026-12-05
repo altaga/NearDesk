@@ -308,8 +308,8 @@ TOOL_DEFINITIONS += [
 # What an evaluator (judge_readonly) session may make the agent do: look, never change anything.
 _JUDGE_TOOLS = {
     "near_derive_address", "near_intent_quote", "near_budget_status", "near_tee_attestation",
-    "get_board_metrics", "read_file", "list_files", "web_search", "work_note",
-    "list_jobs", "job_logs", "list_vault_secrets",
+    "get_board_metrics", "read_file", "list_files", "web_search",
+    "list_jobs", "job_logs",
 }
 
 async def dispatch_tool(name: str, arguments: Dict[str, Any], session_token: Optional[str] = None, session_id: Optional[str] = None) -> Dict[str, Any]:

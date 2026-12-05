@@ -26,7 +26,8 @@ function allowOrigin(origin: string | null): string | null {
   try {
     const host = new URL(origin).hostname;
     if (host === "localhost" || host === "127.0.0.1") return origin;
-    if (host.endsWith(".vercel.app") && host.includes("neardesk")) return origin;
+    // Preview deployments: neardesk-*.vercel.app only (never any host that merely contains "neardesk").
+    if (/^neardesk-[a-z0-9-]+\.vercel\.app$/i.test(host)) return origin;
   } catch {
     /* not a URL */
   }
