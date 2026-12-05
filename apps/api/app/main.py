@@ -916,7 +916,10 @@ async def claim_board(req: ClaimBoardRequest, session: Dict[str, Any] = Depends(
             status_code=403,
             detail=f"Board {req.board_id} is already registered by another operator.",
         )
-    near_acc = operator or req.near_account or settings.NEAR_ACCOUNT_ID or "01f72953344b853c9cf949217997e481bd04a1a33bea8e36060abf80e0118e7c"
+    # Never fall through to a hardcoded account — that orphans the board.
+    near_acc = (operator or req.near_account or settings.NEAR_ACCOUNT_ID or "").strip()
+    if not near_acc:
+        raise HTTPException(status_code=422, detail="Operator account required to claim a board.")
     return pairing_manager.claim_board(
         board_id=req.board_id,
         ip_address=req.ip_address,

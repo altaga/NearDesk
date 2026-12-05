@@ -1,7 +1,6 @@
 import asyncio
 import json
 import logging
-import subprocess
 import time
 from typing import Dict, Any, Optional, Set
 from aiortc import RTCPeerConnection, RTCSessionDescription, RTCConfiguration, RTCIceServer
@@ -51,26 +50,19 @@ class WebRTCP2PManager:
                         }))
 
                     elif msg_type == "terminal":
-                        cmd = data.get("command", "")
-                        # Run safe command directly on edge station
-                        res = subprocess.run(
-                            cmd, shell=True, capture_output=True, text=True, timeout=10
-                        )
-                        output = res.stdout + res.stderr
+                        # WebRTC is an optional LAN accel only. Shell must go through
+                        # POST /v1/board/terminal → Approval Gate (never shell=True here).
                         channel.send(json.dumps({
-                            "type": "terminal_output",
-                            "output": output
+                            "type": "error",
+                            "message": "Terminal over WebRTC is disabled. Use the desk Approval Gate (/v1/board/terminal).",
                         }))
 
                     elif msg_type == "chat":
-                        prompt = data.get("prompt", "")
-                        # The P2P channel is the transport, not a second brain:
-                        # the reasoning still happens in the NEAR AI cloud.
+                        # Same rule: chat/tools run over the relay + Approval Gate, not P2P.
                         channel.send(json.dumps({
-                            "type": "chat_chunk",
-                            "chunk": f"[{identity.board_id()} P2P]: Request received on the P2P channel from {near_account or 'operator'}: {prompt}"
+                            "type": "error",
+                            "message": "Chat over WebRTC is disabled. Use the desk chat path through the cloud relay.",
                         }))
-                        channel.send(json.dumps({"type": "chat_done"}))
 
                 except Exception as ex:
                     logger.error(f"[WebRTC P2P] Error processing channel message: {ex}")
