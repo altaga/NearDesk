@@ -83,6 +83,9 @@ export interface SessionPayload {
   exp: number;
 }
 
+const KNOWN_ROLES = new Set(["operator_owner", "guest_fenced", "judge_readonly"]);
+const JUDGE_ROLE = "judge_readonly";
+
 /**
  * Serialize the payload exactly like the Python side does.
  *
@@ -147,6 +150,8 @@ export function verifySessionToken(token: string): SessionPayload | null {
     ) as SessionPayload;
     if (!payload?.sub) return null;
     if (Number(payload.exp) < Math.floor(Date.now() / 1000)) return null;
+    if (!KNOWN_ROLES.has(String(payload.role || ""))) return null;
+    if (payload.role === JUDGE_ROLE) payload.is_owner = false;
     return payload;
   } catch {
     return null;
