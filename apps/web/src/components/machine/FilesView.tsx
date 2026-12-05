@@ -181,7 +181,7 @@ export const FilesView: React.FC = () => {
             onChange={(e) => setNewName(e.target.value)}
             placeholder="new-file.py"
             aria-label="New file name"
-            className="flex-1 bg-[#090A0D] border border-[#1E222A] rounded px-2 py-1 text-[11px] font-mono text-[#EDEDEF] focus:outline-none focus:border-[#00EC97]"
+            className="flex-1 bg-[#090A0D] border border-[#1E222A] rounded px-2 py-1 text-[11px] font-mono text-[#EDEDEF] focus:border-[#00EC97]"
           />
           <button type="button" onClick={newFolder} title="New folder" aria-label="New folder" className="p-1.5 text-[#7E8492] hover:text-[#00EC97] bg-[#14171E] rounded border border-[#1E222A]">
             <FolderPlus className="w-3.5 h-3.5" />
@@ -274,7 +274,7 @@ export const FilesView: React.FC = () => {
                 setStatus("");
               }}
               spellCheck={false}
-              className="w-full h-full min-h-[200px] bg-transparent resize-none outline-none whitespace-pre font-mono text-[11px] text-[#9CA3AF] leading-relaxed"
+              className="w-full h-full min-h-[200px] bg-transparent resize-none outline-none focus-visible:outline-2 focus-visible:outline-[#00EC97] focus-visible:outline-offset-2 whitespace-pre font-mono text-[11px] text-[#9CA3AF] leading-relaxed"
             />
           ) : (
             <div className="flex flex-col items-center justify-center h-full text-center text-[#555C6E] gap-1">

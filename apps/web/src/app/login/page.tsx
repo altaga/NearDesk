@@ -108,7 +108,7 @@ export default function LoginPage() {
         <div className="hidden items-center p-0.5 bg-[#0E1015] border border-[#1A1D24] rounded text-[11px] font-mono">
           <button
             onClick={() => setNetwork("testnet")}
-            className={`px-2.5 py-0.5 rounded transition-all ${
+            className={`px-2.5 py-0.5 rounded transition-colors ${
               network === "testnet"
                 ? "bg-[#00EC97]/15 text-[#00EC97] font-semibold"
                 : "text-[#6B7280] hover:text-[#EDEDEF]"
@@ -118,7 +118,7 @@ export default function LoginPage() {
           </button>
           <button
             onClick={() => setNetwork("mainnet")}
-            className={`px-2.5 py-0.5 rounded transition-all ${
+            className={`px-2.5 py-0.5 rounded transition-colors ${
               network === "mainnet"
                 ? "bg-[#00EC97]/15 text-[#00EC97] font-semibold"
                 : "text-[#6B7280] hover:text-[#EDEDEF]"

@@ -236,7 +236,7 @@ export const AgentDIDCard: React.FC = () => {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Enter NEAR account (e.g. root.near)..."
-              className="flex-1 bg-[#090A0D] border border-[#1A1D24] rounded px-2.5 py-1.5 text-[11px] text-[#EDEDEF] font-mono focus:border-[#00EC97] focus:outline-none transition-colors"
+              className="flex-1 bg-[#090A0D] border border-[#1A1D24] rounded px-2.5 py-1.5 text-[11px] text-[#EDEDEF] font-mono focus:border-[#00EC97] transition-colors"
             />
             <button
               type="submit"

@@ -154,7 +154,7 @@ export const DeskHeader: React.FC<DeskHeaderProps> = ({
               p2pClient.connect(activeAccountId);
             }
           }}
-          className={`flex items-center gap-1.5 text-[10px] font-mono px-2 py-0.5 rounded border transition-all ${
+          className={`flex items-center gap-1.5 text-[10px] font-mono px-2 py-0.5 rounded border transition-colors ${
             p2pState === "connected"
               ? "text-[#00EC97] bg-[#00EC97]/10 border-[#00EC97]/30 shadow-sm"
               : p2pState === "connecting"
@@ -211,7 +211,7 @@ export const DeskHeader: React.FC<DeskHeaderProps> = ({
           <div className="relative" ref={dropdownRef}>
             <button
               onClick={() => setIsDropdownOpen(!isDropdownOpen)}
-              className="flex items-center gap-1.5 bg-[#121418] hover:bg-[#181B21] border border-[#20252E] hover:border-[#2C323E] px-2.5 py-1 rounded text-[11px] transition-all"
+              className="flex items-center gap-1.5 bg-[#121418] hover:bg-[#181B21] border border-[#20252E] hover:border-[#2C323E] px-2.5 py-1 rounded text-[11px] transition-colors"
             >
               <div className="w-1.5 h-1.5 rounded-full bg-[#00EC97]" />
               <span className="text-[#EDEDEF] font-medium">
@@ -308,7 +308,7 @@ export const DeskHeader: React.FC<DeskHeaderProps> = ({
         ) : (
           <button
             onClick={onOpenWalletLogin}
-            className="flex items-center gap-1.5 bg-[#00EC97]/10 hover:bg-[#00EC97]/20 border border-[#00EC97]/30 hover:border-[#00EC97]/60 text-[#00EC97] font-semibold px-2.5 py-1 rounded text-[11px] transition-all shadow-sm"
+            className="flex items-center gap-1.5 bg-[#00EC97]/10 hover:bg-[#00EC97]/20 border border-[#00EC97]/30 hover:border-[#00EC97]/60 text-[#00EC97] font-semibold px-2.5 py-1 rounded text-[11px] transition-colors shadow-sm"
           >
             <Wallet className="w-3 h-3" />
             <span>Connect Wallet</span>

@@ -268,7 +268,7 @@ export default function DashboardPage() {
                   }
                   aria-label={item.label}
                   aria-current={isActive ? "page" : undefined}
-                  className={`w-9 h-9 rounded flex items-center justify-center transition-all ${
+                  className={`w-9 h-9 rounded flex items-center justify-center transition-colors ${
                     isLocked
                       ? "text-[#2C313B] cursor-not-allowed border border-transparent"
                       : isActive
@@ -405,7 +405,7 @@ export default function DashboardPage() {
                     role="tab"
                     aria-selected={activeRightTab === "chain_intents"}
                     onClick={() => setActiveRightTab("chain_intents")}
-                    className={`flex items-center justify-center gap-1 py-1.5 rounded transition-all ${
+                    className={`flex items-center justify-center gap-1 py-1.5 rounded transition-colors ${
                       activeRightTab === "chain_intents"
                         ? "bg-[#16191F] text-[#00EC97] font-medium border border-[#232833]"
                         : "text-[#6B7280] hover:text-[#9CA3AF]"
@@ -419,7 +419,7 @@ export default function DashboardPage() {
                     role="tab"
                     aria-selected={activeRightTab === "security_fencing"}
                     onClick={() => setActiveRightTab("security_fencing")}
-                    className={`flex items-center justify-center gap-1 py-1.5 rounded transition-all ${
+                    className={`flex items-center justify-center gap-1 py-1.5 rounded transition-colors ${
                       activeRightTab === "security_fencing"
                         ? "bg-[#16191F] text-[#00EC97] font-medium border border-[#232833]"
                         : "text-[#6B7280] hover:text-[#9CA3AF]"
@@ -433,7 +433,7 @@ export default function DashboardPage() {
                     role="tab"
                     aria-selected={activeRightTab === "audit_trail"}
                     onClick={() => setActiveRightTab("audit_trail")}
-                    className={`flex items-center justify-center gap-1 py-1.5 rounded transition-all ${
+                    className={`flex items-center justify-center gap-1 py-1.5 rounded transition-colors ${
                       activeRightTab === "audit_trail"
                         ? "bg-[#16191F] text-[#00EC97] font-medium border border-[#232833]"
                         : "text-[#6B7280] hover:text-[#9CA3AF]"
@@ -447,7 +447,7 @@ export default function DashboardPage() {
                     role="tab"
                     aria-selected={activeRightTab === "agent_economy"}
                     onClick={() => setActiveRightTab("agent_economy")}
-                    className={`flex items-center justify-center gap-1 py-1.5 rounded transition-all ${
+                    className={`flex items-center justify-center gap-1 py-1.5 rounded transition-colors ${
                       activeRightTab === "agent_economy"
                         ? "bg-[#16191F] text-[#00EC97] font-medium border border-[#232833]"
                         : "text-[#6B7280] hover:text-[#9CA3AF]"
@@ -461,7 +461,7 @@ export default function DashboardPage() {
                     role="tab"
                     aria-selected={activeRightTab === "did_identity"}
                     onClick={() => setActiveRightTab("did_identity")}
-                    className={`flex items-center justify-center gap-1 py-1.5 rounded transition-all ${
+                    className={`flex items-center justify-center gap-1 py-1.5 rounded transition-colors ${
                       activeRightTab === "did_identity"
                         ? "bg-[#16191F] text-[#00EC97] font-medium border border-[#232833]"
                         : "text-[#6B7280] hover:text-[#9CA3AF]"

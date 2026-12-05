@@ -86,7 +86,7 @@ export const BrowserView: React.FC = () => {
               value={url}
               onChange={(e) => setUrl(e.target.value)}
               placeholder="Enter URL to navigate on board (e.g. https://near.org)..."
-              className="bg-transparent text-xs text-[#EDEDEF] focus:outline-none w-full font-mono"
+              className="bg-transparent text-xs text-[#EDEDEF] w-full font-mono"
             />
           </div>
           <button

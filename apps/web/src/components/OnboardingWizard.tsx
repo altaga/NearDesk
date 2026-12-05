@@ -249,7 +249,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                 value={boardId}
                 onChange={(e) => setBoardId(e.target.value)}
                 placeholder={BOARD_ID_FORMAT_HINT}
-                className="bg-[#101216] border border-[#1E222A] rounded px-2.5 py-1.5 text-xs text-[#EDEDEF] font-mono placeholder:text-[#555C6E] focus:border-[#00EC97] focus:outline-none"
+                className="bg-[#101216] border border-[#1E222A] rounded px-2.5 py-1.5 text-xs text-[#EDEDEF] font-mono placeholder:text-[#555C6E] focus:border-[#00EC97]"
               />
               {!selectedNode ? (
                 <span className="text-[10px] text-[#6B7280]">

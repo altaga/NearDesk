@@ -107,7 +107,7 @@ export const BoardDashboard: React.FC = () => {
           </div>
           <div className="w-full bg-[#14171E] h-1.5 rounded-full overflow-hidden mt-0.5">
             <div
-              className="h-full bg-[#00EC97] transition-all duration-300"
+              className="h-full bg-[#00EC97] transition-colors duration-300"
               style={{ width: `${Math.min(100, health?.cpu.percent || 0)}%` }}
             />
           </div>
@@ -127,7 +127,7 @@ export const BoardDashboard: React.FC = () => {
           </div>
           <div className="w-full bg-[#14171E] h-1.5 rounded-full overflow-hidden mt-0.5">
             <div
-              className="h-full bg-[#00EC97] transition-all duration-300"
+              className="h-full bg-[#00EC97] transition-colors duration-300"
               style={{ width: `${Math.min(100, health?.ram.percent || 0)}%` }}
             />
           </div>
@@ -145,7 +145,7 @@ export const BoardDashboard: React.FC = () => {
           </div>
           <div className="w-full bg-[#14171E] h-1.5 rounded-full overflow-hidden mt-0.5">
             <div
-              className="h-full bg-[#00EC97] transition-all duration-300"
+              className="h-full bg-[#00EC97] transition-colors duration-300"
               style={{ width: `${Math.min(100, health?.gpu.load_percent || 0)}%` }}
             />
           </div>
@@ -186,7 +186,7 @@ export const BoardDashboard: React.FC = () => {
               </div>
               <div className="w-full bg-[#181C26] h-1 rounded-full overflow-hidden">
                 <div
-                  className={`h-full transition-all duration-300 ${load > 70 ? "bg-amber-400" : "bg-[#00EC97]"}`}
+                  className={`h-full transition-colors duration-300 ${load > 70 ? "bg-amber-400" : "bg-[#00EC97]"}`}
                   style={{ width: `${Math.min(100, load)}%` }}
                 />
               </div>

@@ -108,7 +108,7 @@ export const VaultCard: React.FC = () => {
                 placeholder="e.g. GITHUB_TOKEN, PRIVATE_RPC_KEY"
                 value={name}
                 onChange={(e) => setName(e.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, ""))}
-                className="w-full bg-[#101216] border border-[#1E222A] rounded px-2.5 py-1.5 text-xs text-[#EDEDEF] focus:border-[#00EC97] focus:outline-none"
+                className="w-full bg-[#101216] border border-[#1E222A] rounded px-2.5 py-1.5 text-xs text-[#EDEDEF] focus:border-[#00EC97]"
               />
             </div>
 
@@ -122,7 +122,7 @@ export const VaultCard: React.FC = () => {
                   placeholder="Enter secret value..."
                   value={value}
                   onChange={(e) => setValue(e.target.value)}
-                  className="w-full bg-[#101216] border border-[#1E222A] rounded px-2.5 py-1.5 text-xs text-[#EDEDEF] focus:border-[#00EC97] focus:outline-none pr-8"
+                  className="w-full bg-[#101216] border border-[#1E222A] rounded px-2.5 py-1.5 text-xs text-[#EDEDEF] focus:border-[#00EC97] pr-8"
                 />
                 <button
                   type="button"

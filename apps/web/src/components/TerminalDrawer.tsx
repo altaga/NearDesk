@@ -70,7 +70,7 @@ export const TerminalDrawer: React.FC<TerminalDrawerProps> = ({ onCommandSubmitt
   };
 
   return (
-    <div className="w-full bg-[#101216] border-t border-[#1E222A] transition-all flex flex-col">
+    <div className="w-full bg-[#101216] border-t border-[#1E222A] transition-colors flex flex-col">
       {/* Bar toggle */}
       <button
         onClick={() => setIsOpen(!isOpen)}
@@ -120,7 +120,7 @@ export const TerminalDrawer: React.FC<TerminalDrawerProps> = ({ onCommandSubmitt
               value={cmd}
               onChange={(e) => setCmd(e.target.value)}
               placeholder="Execute command on edge board (e.g. tegrastats, uname -a)..."
-              className="flex-1 bg-[#101216] border border-[#1E222A] rounded px-2.5 py-1.5 text-xs text-[#EDEDEF] font-mono focus:outline-none focus:border-[#00EC97] transition-colors"
+              className="flex-1 bg-[#101216] border border-[#1E222A] rounded px-2.5 py-1.5 text-xs text-[#EDEDEF] font-mono focus:border-[#00EC97] transition-colors"
             />
             <button
               type="submit"

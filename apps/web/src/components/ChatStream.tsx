@@ -399,7 +399,7 @@ export const ChatStream: React.FC<ChatStreamProps> = ({
             placeholder="Instruct Nova (e.g. 'Check thermal status', 'List jobs', 'Draft a file')..."
             rows={1}
             style={{ lineHeight: "18px", maxHeight: `${INPUT_MAX_PX}px` }}
-            className="w-full bg-transparent text-xs text-[#EDEDEF] placeholder-[#505666] focus:outline-none resize-none font-sans pr-10 overflow-y-auto"
+            className="w-full bg-transparent text-xs text-[#EDEDEF] placeholder-[#505666] resize-none font-sans pr-10 overflow-y-auto"
           />
           <button
             onClick={() => handleSend()}

@@ -65,7 +65,7 @@ export const LibraryPane: React.FC = () => {
             value={memory}
             onChange={(e) => setMemory(e.target.value)}
             placeholder="System memory Markdown..."
-            className="flex-1 bg-[#090A0D] border border-[#1A1D24] rounded p-3 text-[11px] font-mono text-[#EDEDEF] focus:border-[#00EC97] focus:outline-none resize-none leading-relaxed"
+            className="flex-1 bg-[#090A0D] border border-[#1A1D24] rounded p-3 text-[11px] font-mono text-[#EDEDEF] focus:border-[#00EC97] resize-none leading-relaxed"
           />
         </div>
 

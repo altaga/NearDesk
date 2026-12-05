@@ -31,7 +31,7 @@ export const NEARSovereignHub: React.FC = () => {
         <div className="flex items-center gap-1.5">
           <button
             onClick={() => setTab("chains")}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded transition-all ${
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded transition-colors ${
               tab === "chains"
                 ? "bg-[#16191F] text-[#00EC97] font-semibold border border-[#232833]"
                 : "text-[#7E8492] hover:text-[#EDEDEF]"
@@ -43,7 +43,7 @@ export const NEARSovereignHub: React.FC = () => {
 
           <button
             onClick={() => setTab("fencing")}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded transition-all ${
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded transition-colors ${
               tab === "fencing"
                 ? "bg-[#16191F] text-[#00EC97] font-semibold border border-[#232833]"
                 : "text-[#7E8492] hover:text-[#EDEDEF]"
@@ -55,7 +55,7 @@ export const NEARSovereignHub: React.FC = () => {
 
           <button
             onClick={() => setTab("audit")}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded transition-all ${
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded transition-colors ${
               tab === "audit"
                 ? "bg-[#16191F] text-[#00EC97] font-semibold border border-[#232833]"
                 : "text-[#7E8492] hover:text-[#EDEDEF]"
@@ -67,7 +67,7 @@ export const NEARSovereignHub: React.FC = () => {
 
           <button
             onClick={() => setTab("revenue")}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded transition-all ${
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded transition-colors ${
               tab === "revenue"
                 ? "bg-[#16191F] text-[#00EC97] font-semibold border border-[#232833]"
                 : "text-[#7E8492] hover:text-[#EDEDEF]"
@@ -79,7 +79,7 @@ export const NEARSovereignHub: React.FC = () => {
 
           <button
             onClick={() => setTab("did")}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded transition-all ${
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded transition-colors ${
               tab === "did"
                 ? "bg-[#16191F] text-[#00EC97] font-semibold border border-[#232833]"
                 : "text-[#7E8492] hover:text-[#EDEDEF]"
@@ -91,7 +91,7 @@ export const NEARSovereignHub: React.FC = () => {
 
           <button
             onClick={() => setTab("wallet")}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded transition-all ${
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded transition-colors ${
               tab === "wallet"
                 ? "bg-[#16191F] text-[#00EC97] font-semibold border border-[#232833]"
                 : "text-[#7E8492] hover:text-[#EDEDEF]"
@@ -103,7 +103,7 @@ export const NEARSovereignHub: React.FC = () => {
 
           <button
             onClick={() => setTab("budget")}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded transition-all ${
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded transition-colors ${
               tab === "budget"
                 ? "bg-[#16191F] text-[#00EC97] font-semibold border border-[#232833]"
                 : "text-[#7E8492] hover:text-[#EDEDEF]"

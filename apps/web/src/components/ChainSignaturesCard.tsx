@@ -56,7 +56,7 @@ export const ChainSignaturesCard: React.FC = () => {
           <select
             value={chain}
             onChange={(e) => setChain(e.target.value)}
-            className="w-full bg-[#0A0C0F] border border-[#1E222A] rounded px-2.5 py-1.5 text-xs text-[#EDEDEF] focus:border-[#00EC97]/50 focus:outline-none"
+            className="w-full bg-[#0A0C0F] border border-[#1E222A] rounded px-2.5 py-1.5 text-xs text-[#EDEDEF] focus:border-[#00EC97]/50"
           >
             <option value="ethereum">Ethereum (EVM)</option>
             <option value="bitcoin">Bitcoin (Segwit)</option>
@@ -72,7 +72,7 @@ export const ChainSignaturesCard: React.FC = () => {
             type="text"
             value={path}
             onChange={(e) => setPath(e.target.value)}
-            className="w-full bg-[#0A0C0F] border border-[#1E222A] rounded px-2.5 py-1.5 text-xs text-[#EDEDEF] focus:border-[#00EC97]/50 focus:outline-none"
+            className="w-full bg-[#0A0C0F] border border-[#1E222A] rounded px-2.5 py-1.5 text-xs text-[#EDEDEF] focus:border-[#00EC97]/50"
             placeholder="1"
           />
         </div>

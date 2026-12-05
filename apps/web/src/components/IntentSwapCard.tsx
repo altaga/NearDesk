@@ -78,7 +78,7 @@ export const IntentSwapCard: React.FC = () => {
               type="number"
               value={amountIn}
               onChange={(e) => setAmountIn(e.target.value)}
-              className="bg-transparent text-sm text-[#EDEDEF] font-medium focus:outline-none w-28"
+              className="bg-transparent text-sm text-[#EDEDEF] font-medium w-28"
               placeholder="1.0"
               step="0.1"
             />
@@ -86,7 +86,7 @@ export const IntentSwapCard: React.FC = () => {
           <select
             value={assetIn}
             onChange={(e) => setAssetIn(e.target.value)}
-            className="bg-[#121419] border border-[#1E222A] rounded px-2.5 py-1 text-xs text-[#EDEDEF] focus:border-[#00EC97]/50 focus:outline-none"
+            className="bg-[#121419] border border-[#1E222A] rounded px-2.5 py-1 text-xs text-[#EDEDEF] focus:border-[#00EC97]/50"
           >
             <option value="SOL">SOL (Solana)</option>
             <option value="NEAR">NEAR (Native)</option>
@@ -107,7 +107,7 @@ export const IntentSwapCard: React.FC = () => {
           <select
             value={assetOut}
             onChange={(e) => setAssetOut(e.target.value)}
-            className="bg-[#121419] border border-[#1E222A] rounded px-2.5 py-1 text-xs text-[#EDEDEF] focus:border-[#00EC97]/50 focus:outline-none"
+            className="bg-[#121419] border border-[#1E222A] rounded px-2.5 py-1 text-xs text-[#EDEDEF] focus:border-[#00EC97]/50"
           >
             <option value="NEAR">NEAR (Native)</option>
             <option value="SOL">SOL (Solana)</option>

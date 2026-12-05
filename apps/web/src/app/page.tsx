@@ -45,7 +45,7 @@ export default function PresentationPage() {
   return (
     <div className="min-h-screen w-full bg-[#07080A] text-[#EDEDEF] flex flex-col font-sans selection:bg-[#00EC97]/20 selection:text-[#00EC97]">
       <header
-        className={`sticky top-0 z-40 w-full border-b transition-all duration-300 ${
+        className={`sticky top-0 z-40 w-full border-b transition-colors duration-300 ${
           isScrolled
             ? "border-[#1A1E27] bg-[#07080A]/92 shadow-[0_12px_32px_-20px_rgba(0,0,0,1)] backdrop-blur-xl"
             : "border-[#12151C]/80 bg-[#07080A]/70 backdrop-blur-md"
@@ -86,7 +86,7 @@ export default function PresentationPage() {
             {walletSession?.connected ? (
               <Link
                 href="/dashboard"
-                className="group flex items-center gap-2 rounded-lg bg-[#00EC97] px-4 py-2 text-xs font-semibold text-[#08090C] shadow-[0_8px_24px_-12px_rgba(0,236,151,0.9)] transition-all hover:bg-[#00FFA3]"
+                className="group flex items-center gap-2 rounded-lg bg-[#00EC97] px-4 py-2 text-xs font-semibold text-[#08090C] shadow-[0_8px_24px_-12px_rgba(0,236,151,0.9)] transition-colors hover:bg-[#00FFA3]"
               >
                 <span>Operator Dashboard</span>
                 <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
@@ -94,7 +94,7 @@ export default function PresentationPage() {
             ) : (
               <Link
                 href="/dashboard"
-                className="group flex items-center gap-1.5 rounded-lg bg-[#00EC97] px-4 py-2 text-xs font-semibold text-[#08090C] shadow-[0_8px_24px_-12px_rgba(0,236,151,0.9)] transition-all hover:bg-[#00FFA3]"
+                className="group flex items-center gap-1.5 rounded-lg bg-[#00EC97] px-4 py-2 text-xs font-semibold text-[#08090C] shadow-[0_8px_24px_-12px_rgba(0,236,151,0.9)] transition-colors hover:bg-[#00FFA3]"
               >
                 <span>Launch Desk</span>
                 <ChevronRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />

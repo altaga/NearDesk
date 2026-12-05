@@ -19,7 +19,7 @@ export const MachineView: React.FC = () => {
         <div className="flex items-center gap-1.5">
           <button
             onClick={() => setTab("files")}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded transition-all ${
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded transition-colors ${
               tab === "files"
                 ? "bg-[#16191F] text-[#00EC97] font-semibold border border-[#232833]"
                 : "text-[#7E8492] hover:text-[#EDEDEF]"
@@ -31,7 +31,7 @@ export const MachineView: React.FC = () => {
 
           <button
             onClick={() => setTab("terminal")}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded transition-all ${
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded transition-colors ${
               tab === "terminal"
                 ? "bg-[#16191F] text-[#00EC97] font-semibold border border-[#232833]"
                 : "text-[#7E8492] hover:text-[#EDEDEF]"
@@ -43,7 +43,7 @@ export const MachineView: React.FC = () => {
 
           <button
             onClick={() => setTab("browser")}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded transition-all ${
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded transition-colors ${
               tab === "browser"
                 ? "bg-[#16191F] text-[#00EC97] font-semibold border border-[#232833]"
                 : "text-[#7E8492] hover:text-[#EDEDEF]"
@@ -55,7 +55,7 @@ export const MachineView: React.FC = () => {
 
           <button
             onClick={() => setTab("jobs")}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded transition-all ${
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded transition-colors ${
               tab === "jobs"
                 ? "bg-[#16191F] text-[#00EC97] font-semibold border border-[#232833]"
                 : "text-[#7E8492] hover:text-[#EDEDEF]"

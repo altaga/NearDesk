@@ -136,14 +136,14 @@ export const AccountBudgetCard: React.FC = () => {
                 value={account}
                 onChange={(e) => setAccount(e.target.value)}
                 placeholder="account.near or 64-hex implicit"
-                className="flex-1 min-w-0 bg-[#0B0D11] border border-[#1E222A] focus:border-[#00EC97]/50 rounded px-2 py-1.5 text-[11px] text-[#EDEDEF] placeholder-[#505666] outline-none"
+                className="flex-1 min-w-0 bg-[#0B0D11] border border-[#1E222A] focus:border-[#00EC97]/50 rounded px-2 py-1.5 text-[11px] text-[#EDEDEF] placeholder-[#505666] outline-none focus-visible:outline-2 focus-visible:outline-[#00EC97] focus-visible:outline-offset-2"
               />
               <input
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
                 inputMode="decimal"
                 placeholder="USD"
-                className="w-20 bg-[#0B0D11] border border-[#1E222A] focus:border-[#00EC97]/50 rounded px-2 py-1.5 text-[11px] text-[#EDEDEF] placeholder-[#505666] outline-none"
+                className="w-20 bg-[#0B0D11] border border-[#1E222A] focus:border-[#00EC97]/50 rounded px-2 py-1.5 text-[11px] text-[#EDEDEF] placeholder-[#505666] outline-none focus-visible:outline-2 focus-visible:outline-[#00EC97] focus-visible:outline-offset-2"
               />
             </div>
             <div className="flex items-center justify-between">

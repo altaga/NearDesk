@@ -115,7 +115,7 @@ export const TerminalPane: React.FC = () => {
           value={cmd}
           onChange={(e) => setCmd(e.target.value)}
           placeholder="Execute shell command on Jetson (e.g. tegrastats, uname -a, ps aux)..."
-          className="flex-1 bg-[#0A0C0F] border border-[#1E222A] rounded px-3 py-2 text-xs text-[#EDEDEF] font-mono focus:border-[#00EC97] focus:outline-none transition-colors"
+          className="flex-1 bg-[#0A0C0F] border border-[#1E222A] rounded px-3 py-2 text-xs text-[#EDEDEF] font-mono focus:border-[#00EC97] transition-colors"
         />
         <button
           type="submit"

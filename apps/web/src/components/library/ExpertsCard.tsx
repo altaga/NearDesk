@@ -114,7 +114,7 @@ export const ExpertsCard: React.FC = () => {
                 placeholder="e.g. NearContractAuditor, ThermalProfiler"
                 value={name}
                 onChange={(e) => setName(e.target.value.replace(/[^A-Za-z0-9_]/g, ""))}
-                className="w-full bg-[#101216] border border-[#1E222A] rounded px-2.5 py-1.5 text-xs text-[#EDEDEF] focus:border-[#00EC97] focus:outline-none"
+                className="w-full bg-[#101216] border border-[#1E222A] rounded px-2.5 py-1.5 text-xs text-[#EDEDEF] focus:border-[#00EC97]"
               />
             </div>
 
@@ -127,7 +127,7 @@ export const ExpertsCard: React.FC = () => {
                 placeholder="e.g. Zero-trust verification, hardware isolation, minimal gas policies..."
                 value={angle}
                 onChange={(e) => setAngle(e.target.value)}
-                className="w-full bg-[#101216] border border-[#1E222A] rounded px-2.5 py-1.5 text-xs text-[#EDEDEF] focus:border-[#00EC97] focus:outline-none resize-none"
+                className="w-full bg-[#101216] border border-[#1E222A] rounded px-2.5 py-1.5 text-xs text-[#EDEDEF] focus:border-[#00EC97] resize-none"
               />
             </div>
 
@@ -140,7 +140,7 @@ export const ExpertsCard: React.FC = () => {
                 placeholder="1. Query state. 2. Verify cryptographically. 3. Propose action."
                 value={method}
                 onChange={(e) => setMethod(e.target.value)}
-                className="w-full bg-[#101216] border border-[#1E222A] rounded px-2.5 py-1.5 text-xs text-[#EDEDEF] focus:border-[#00EC97] focus:outline-none resize-none"
+                className="w-full bg-[#101216] border border-[#1E222A] rounded px-2.5 py-1.5 text-xs text-[#EDEDEF] focus:border-[#00EC97] resize-none"
               />
             </div>
           </div>
@@ -181,7 +181,7 @@ export const ExpertsCard: React.FC = () => {
             return (
               <div
                 key={b.name}
-                className="bg-[#090A0D] border border-[#1A1D24] hover:border-[#1E222A] rounded p-2.5 flex flex-col gap-2 transition-all"
+                className="bg-[#090A0D] border border-[#1A1D24] hover:border-[#1E222A] rounded p-2.5 flex flex-col gap-2 transition-colors"
               >
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
