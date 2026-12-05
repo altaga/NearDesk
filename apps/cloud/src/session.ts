@@ -91,10 +91,21 @@ export function judgeMayCall(method: string, rest: string): boolean {
   return rest === "chat/sessions" || /^chat\/sessions\/[A-Za-z0-9_-]{4,64}\/messages$/.test(rest);
 }
 
-export async function requireOwner(req: Request, env: Env): Promise<Session> {
+/** Desk administrator: named in DESK_ADMINS. Nothing in the session itself can grant this. */
+export function isDeskAdmin(env: Env, session: Session): boolean {
+  if (isJudge(session)) return false;
+  const account = session.sub.trim().toLowerCase();
+  return (env.DESK_ADMINS || "")
+    .split(",")
+    .map((entry) => entry.trim().toLowerCase())
+    .filter(Boolean)
+    .includes(account);
+}
+
+export async function requireAdmin(req: Request, env: Env): Promise<Session> {
   const session = await requireSession(req, env);
-  if (!session.is_owner) {
-    throw new HttpError(403, "owner_only", `Action requires board owner role (current role: ${session.role}).`);
+  if (!isDeskAdmin(env, session)) {
+    throw new HttpError(403, "admin_only", "Only a desk administrator can do this.");
   }
   return session;
 }

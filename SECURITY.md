@@ -18,6 +18,7 @@ Email the maintainer via the GitHub account that owns [altaga/NearDesk](https://
 ## Scope notes
 
 - Optional LAN WebRTC is an acceleration path, not a bypass of the Approval Gate.
+- Desk administration comes only from the Worker's `DESK_ADMINS` list, and a board accepts only its own owner's session.
 - `/judging` is a read-only evaluator door on demo boards only; it must never gain write paths.
 - Production desk network is NEAR **mainnet** (`NEAR_NETWORK` / `NEXT_PUBLIC_NEAR_NETWORK`).
 

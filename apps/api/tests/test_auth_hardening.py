@@ -210,9 +210,60 @@ def test_forged_and_expired_sessions_are_rejected():
     token = issue_session_token("a.testnet", "ed25519:x", role="operator_owner", is_owner=True)
     assert verify_session_token(token)
     body, sig = token.split(".")
-    assert verify_session_token(body + "." + sig[:-2] + "AA") is None
+    assert verify_session_token(body + "." + ("B" if sig[0] == "A" else "A") + sig[1:]) is None
     settings.DESK_AUTH_SECRET = "another-secret-that-is-long-enough-456"
     assert verify_session_token(token) is None  # signed with a different secret
+
+
+def _board_client(owner: str):
+    """The real app, on a board that is paired to `owner` ("" = nobody)."""
+    from fastapi.testclient import TestClient
+
+    from app.auth import dependencies
+    from app.main import app
+
+    settings.DESK_AUTH_SECRET = "a-test-secret-that-is-long-enough-123"
+    dependencies.store.load = lambda: None
+    dependencies.pairing_manager.get_status = lambda: {"board_id": "TESTBOARD", "near_owner": owner}
+    return TestClient(app)
+
+
+def _bearer_for(account: str) -> dict:
+    token = issue_session_token(account, "ed25519:x", role="operator_owner", is_owner=True)
+    return {"Authorization": f"Bearer {token}"}
+
+
+def _isolated(check):
+    from app.auth import dependencies
+
+    load, status = dependencies.store.load, dependencies.pairing_manager.get_status
+    try:
+        check()
+    finally:
+        dependencies.store.load, dependencies.pairing_manager.get_status = load, status
+
+
+def test_board_refuses_an_owner_session_of_another_account():
+    def check():
+        client = _board_client(ACCOUNT)
+        stranger = _bearer_for("stranger.testnet")  # authentic, and "owner" of some other board
+        for path in ("/v1/auth/session", "/v1/edge/files", "/v1/approvals", "/v1/vault"):
+            assert client.get(path, headers=stranger).status_code == 403, path
+        assert client.post("/v1/board/terminal", headers=stranger, json={"command": "id"}).status_code == 403
+        assert client.post("/v1/pair/claim", headers=stranger, json={"board_id": "TESTBOARD"}).status_code == 403
+        assert client.get("/v1/auth/session", headers=_bearer_for(ACCOUNT)).status_code == 200
+
+    _isolated(check)
+
+
+def test_unclaimed_board_opens_nothing_but_setup():
+    def check():
+        client = _board_client("")
+        someone = _bearer_for("someone.testnet")
+        assert client.get("/v1/edge/files", headers=someone).status_code == 403
+        assert client.post("/v1/board/terminal", headers=someone, json={"command": "id"}).status_code == 403
+
+    _isolated(check)
 
 
 if __name__ == "__main__":

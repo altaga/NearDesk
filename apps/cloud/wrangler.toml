@@ -32,4 +32,5 @@ class_name = "DeviceRelay"
 tag = "v1"
 new_sqlite_classes = ["DeviceRelay"]
 
-# Secrets (wrangler secret put): NEARAI_API_KEY, DESK_AUTH_SECRET
+# Secrets (wrangler secret put): NEARAI_API_KEY, DESK_AUTH_SECRET, DESK_ADMINS
+# DESK_ADMINS is the comma separated list of NEAR accounts that administer the desk. Unset = nobody.

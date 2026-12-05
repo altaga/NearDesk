@@ -41,6 +41,15 @@ def require_local(request: Request) -> None:
         raise HTTPException(status_code=403, detail="This is a local setup action. Do it from the board's own network.")
 
 
+def came_through_relay(request: Request) -> bool:
+    """
+    True only for a request this board's own relay link made. The header alone proves nothing (anyone
+    on the network can type it); the link calls the API over loopback, which they cannot.
+    """
+    host = request.client.host if request.client else ""
+    return host in ("127.0.0.1", "::1") and request.headers.get(VIA_HEADER) == "relay"
+
+
 def _hostname() -> str:
     try:
         return socket.gethostname() or "board"

@@ -7,6 +7,7 @@ import {
   fetchPairingStatus,
   fetchCloudDevices,
   setCloudDeviceDemo,
+  fetchMyBudget,
   CloudDevice,
 } from "../../lib/api";
 import {
@@ -35,6 +36,8 @@ export const FleetPane: React.FC<FleetPaneProps> = ({
   const [pairingStatus, setPairingStatus] = useState<BoardPairingStatus | null>(null);
   const [cloudDevices, setCloudDevices] = useState<CloudDevice[]>([]);
   const [demoBusy, setDemoBusy] = useState<string | null>(null);
+  // Only a desk administrator may open a board to evaluators (the cloud enforces it).
+  const [isAdmin, setIsAdmin] = useState(false);
   const [loading, setLoading] = useState<boolean>(false);
 
   // Only boards that answered AND are not already in the registry (a claimed board is not "discovered" again).
@@ -65,6 +68,10 @@ export const FleetPane: React.FC<FleetPaneProps> = ({
     await loadFleet();
     onFleetChanged?.();
   };
+
+  useEffect(() => {
+    fetchMyBudget().then((mine) => setIsAdmin(!!mine?.unmetered));
+  }, [account]);
 
   useEffect(() => {
     loadFleet();
@@ -279,7 +286,7 @@ export const FleetPane: React.FC<FleetPaneProps> = ({
                             : "Declaration not signed"}
                         </span>
                       </span>
-                      {!isJudge && cloud && (
+                      {!isJudge && isAdmin && cloud && (
                         <button
                           type="button"
                           disabled={demoBusy === cloud.id}

@@ -10,6 +10,13 @@ export interface Env {
   /** Operator sessions are HMAC-signed with this secret (shared with the desk web app). */
   DESK_AUTH_SECRET?: string;
 
+  /**
+   * NEAR accounts that administer the desk (comma separated): they allocate AI credit, are not bound
+   * by an allocation and may open boards to evaluators. Empty means nobody. Owning a board is NOT
+   * enough: anyone can pair one, so it can never grant anything desk-wide.
+   */
+  DESK_ADMINS?: string;
+
   /** The hard ceiling for the whole desk, in USD. Credits can never promise more than this. */
   DESK_CEILING_USD: string;
 

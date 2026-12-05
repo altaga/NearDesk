@@ -37,7 +37,7 @@ The idea is **User-Owned AI on User-Owned Hardware, with a NEAR account as the i
 | smart | deepseek-ai/DeepSeek-V4.1-Flash-1017 |
 | heavy | z-ai/glm-5.3-flash |
 
-**Money model.** All money is integer micro-USD in D1 (`account_credits`, `desk_totals`, `usage_ledger`, `credit_events`). Every spend rule is one conditional SQL statement (reserve, then settle or release), so concurrent calls cannot overspend. New accounts start with zero credit. Only the board owner allocates credit to other accounts, and the owner is bounded by the desk ceiling (currently $10), not by an allocation. Unknown models are priced at the most expensive tier, never as free.
+**Money model.** All money is integer micro-USD in D1 (`account_credits`, `desk_totals`, `usage_ledger`, `credit_events`). Every spend rule is one conditional SQL statement (reserve, then settle or release), so concurrent calls cannot overspend. New accounts start with zero credit. Only a desk administrator (Worker secret `DESK_ADMINS`) allocates credit, and an administrator is bounded by the desk ceiling (currently $10), not by an allocation. Unknown models are priced at the most expensive tier, never as free.
 
 **Hybrid routing.** A router decides between deterministic local handling, a local edge model, and the cloud tiers, so private or simple work never has to leave the device.
 
@@ -99,7 +99,8 @@ Hackathon tracks addressed: **Privacy and Private AI**, **AI Security and Defens
 ## 7. Design invariants (for any AI or engineer extending this)
 
 - AI tokens and credits are handled by the cloud, never by a device. Do not add `NEARAI_API_KEY` or a budget file to `apps/api`.
-- New accounts have no AI credit. Only the board owner allocates it.
+- New accounts have no AI credit. Only a desk administrator allocates it; owning a board grants nothing desk-wide.
+- A board accepts sessions only from the account it is paired to.
 - Money is integer micro-USD; every spend rule is one conditional SQL statement.
 - `DESK_AUTH_SECRET` must be a real secret (at least 16 chars, not a default) on Vercel, the Worker and the board.
 - Sign-in is strict NEP-413 plus an on-chain FullAccess key. No raw-signature fallback.

@@ -2,7 +2,7 @@ import { DeviceRow, demoDevice, isOwnerAccount, listDemoDevices, listDevices, ow
 import { Env } from "../env";
 import { HttpError, json } from "../http";
 import { Router } from "../router";
-import { Session, forbidJudge, isJudge, judgeMayCall, requireOwner, requireSession } from "../session";
+import { Session, forbidJudge, isJudge, judgeMayCall, requireAdmin, requireSession } from "../session";
 import { FORWARD_REQUEST_HEADERS } from "./protocol";
 
 const RETRY_STATUSES = new Set([502, 503]);
@@ -73,9 +73,9 @@ export function relayRoutes(router: Router<Env>): void {
     return json({ ok: true });
   });
 
-  /** Owner: open or close a board to read-only evaluators (the desk's /judging path). */
+  /** A desk administrator opens or closes one of their own boards to read-only evaluators (/judging). */
   router.put("/v1/devices/:id/demo", async (req, env, _ctx, { id }) => {
-    const owner = await requireOwner(req, env);
+    const admin = await requireAdmin(req, env);
     let body: { enabled?: unknown } = {};
     try {
       body = await req.json();
@@ -83,7 +83,7 @@ export function relayRoutes(router: Router<Env>): void {
       /* rejected below */
     }
     if (typeof body.enabled !== "boolean") throw new HttpError(422, "missing_field", "enabled (true or false) is required.");
-    return json({ device: await setDemo(env, owner.sub, id, body.enabled) });
+    return json({ device: await setDemo(env, admin.sub, id, body.enabled) });
   });
 
   /** Whether an account owns a paired board. Server-to-server only (desk verify BFF). */

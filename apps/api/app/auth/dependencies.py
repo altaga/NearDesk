@@ -7,29 +7,66 @@ The desk separates two things that used to be conflated:
   server checked the wallet signature against the NEAR chain.
 - *What hardware is connected* -> the board / device pairing state.
 
-These dependencies only enforce the first. A missing or dead board never
-blocks the operator session; a missing session never grants an action.
+The board checks both itself: the signature, and that the session belongs to the account this
+board is paired to. A valid session for any other account opens nothing here, whatever its claims.
 """
 
 from typing import Any, Dict, Optional
 
-from fastapi import Depends, Header, HTTPException
+from fastapi import Depends, Header, HTTPException, Request
 
-from app.auth.session import verify_session_token
+from app.auth.session import is_judge_payload, verify_session_token
+from app.board.pairing import pairing_manager
+from app.cloudlink import store
+from app.cloudlink.link import came_through_relay
 
 
-def require_session(authorization: Optional[str] = Header(default=None)) -> Dict[str, Any]:
-    """
-    Validate the signed operator session issued by /v1/auth/verify.
+def board_owner() -> str:
+    """The account this board belongs to (lowercase), or "" while nobody has claimed it."""
+    creds = store.load()
+    owner = creds.owner_account if creds else ""
+    if not owner:
+        owner = pairing_manager.get_status().get("near_owner") or ""
+    return owner.strip().lower()
 
-    The session carries the operator identity, so every privileged action can
-    be attributed to a real NEAR account.
-    """
+
+def _verified(authorization: Optional[str]) -> Dict[str, Any]:
     if not authorization or not authorization.lower().startswith("bearer "):
         raise HTTPException(status_code=401, detail="Missing operator session token.")
     payload = verify_session_token(authorization.split(" ", 1)[1].strip())
     if not payload:
         raise HTTPException(status_code=401, detail="Invalid or expired operator session.")
+    return payload
+
+
+def require_session(request: Request, authorization: Optional[str] = Header(default=None)) -> Dict[str, Any]:
+    """
+    A signed operator session that belongs to this board's owner.
+
+    The one exception is the read-only evaluator session, and only when it arrives through the cloud
+    relay: the cloud is what knows whether this board was opened to evaluators.
+    """
+    payload = _verified(authorization)
+    if is_judge_payload(payload):
+        if not came_through_relay(request):
+            raise HTTPException(status_code=403, detail="Evaluator sessions only work through the desk.")
+        return payload
+    owner = board_owner()
+    if not owner:
+        raise HTTPException(status_code=403, detail="This board has no owner yet. Pair it first.")
+    if str(payload.get("sub") or "").strip().lower() != owner:
+        raise HTTPException(status_code=403, detail="This board belongs to another account.")
+    return payload
+
+
+def require_setup_session(authorization: Optional[str] = Header(default=None)) -> Dict[str, Any]:
+    """Claiming the board: any real operator while nobody owns it, afterwards only its owner."""
+    payload = _verified(authorization)
+    if is_judge_payload(payload):
+        raise HTTPException(status_code=403, detail="Evaluator sessions are read-only.")
+    owner = board_owner()
+    if owner and str(payload.get("sub") or "").strip().lower() != owner:
+        raise HTTPException(status_code=403, detail="This board belongs to another account.")
     return payload
 
 

@@ -20,9 +20,9 @@ const Bar: React.FC<{ pct: number }> = ({ pct }) => (
 /**
  * AI credit per NEAR account.
  *
- * The owner allocates USD credit to accounts (every call is charged at the
+ * A desk administrator allocates USD credit to accounts (every call is charged at the
  * real price of the model that served it); everyone else sees their own
- * balance. The server decides who is the owner: nothing here is trusted.
+ * balance. The server decides who administers: nothing here is trusted.
  */
 export const AccountBudgetCard: React.FC = () => {
   const [me, setMe] = useState<(AccountBudget & { unmetered?: boolean }) | null>(null);
@@ -64,7 +64,7 @@ export const AccountBudgetCard: React.FC = () => {
     load();
   };
 
-  const isOwner = !!me?.unmetered;
+  const isAdmin = !!me?.unmetered;
 
   return (
     <div className="bg-[#101216] border border-[#1E222A] rounded p-4 flex flex-col gap-3 font-mono">
@@ -86,10 +86,10 @@ export const AccountBudgetCard: React.FC = () => {
 
       {!me && <p className="text-[11px] text-[#7E8492]">Reading your AI budget...</p>}
 
-      {me && !isOwner && (
+      {me && !isAdmin && (
         <div className="flex flex-col gap-2">
           <p className="text-[11px] text-[#7E8492] leading-relaxed">
-            The board owner assigns AI credit to your account. Each request is charged at the price of
+            A desk administrator assigns AI credit to your account. Each request is charged at the price of
             the model tier you pick.
           </p>
           <div className="flex items-baseline justify-between text-[11px]">
@@ -107,13 +107,13 @@ export const AccountBudgetCard: React.FC = () => {
           </div>
           {me.allocated_usd <= 0 && (
             <p className="text-[11px] text-amber-400">
-              No credit assigned yet. Ask the board owner to fund this account.
+              No credit assigned yet. Ask a desk administrator to fund this account.
             </p>
           )}
         </div>
       )}
 
-      {me && isOwner && summary && (
+      {me && isAdmin && summary && (
         <>
           <div className="grid grid-cols-3 gap-2 text-[10px]">
             <div className="bg-[#0B0D11] border border-[#1A1D24] rounded p-2">
@@ -208,9 +208,9 @@ export const AccountBudgetCard: React.FC = () => {
         </>
       )}
 
-      {me && isOwner && (
+      {me && isAdmin && (
         <p className="text-[10px] text-[#555C6E] leading-relaxed border-t border-[#1A1D24] pt-2">
-          The owner is never blocked by an allocation, only by the desk ceiling. Credit is USD: a Heavy
+          An administrator is never blocked by an allocation, only by the desk ceiling. Credit is USD: a Heavy
           request draws more than a Light one.
         </p>
       )}

@@ -25,7 +25,7 @@ NearDesk is an operator desk for remote agents that live on physical boards (NVI
 - **Terminal, files and jobs** on the board, through the browser—via the cloud relay after setup.
 - **Fleet.** Pair, list and manage several boards. Online means the board's outbound relay link is up.
 - **NEAR as the multichain engine.** Wallet sign-in, board↔owner registry, Chain Signatures (BTC/ETH/SOL/…), Intents swaps, DID and audit anchoring run on NEAR. That is the motor under the desk—not the product headline.
-- **AI credit per account.** Allocated by the board owner; the cloud holds the AI key and the ledger, never the board.
+- **AI credit per account.** Allocated by a desk administrator; the cloud holds the AI key and the ledger, never the board.
 
 ## Try it without a wallet or a board
 

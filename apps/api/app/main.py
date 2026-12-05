@@ -39,7 +39,7 @@ from app.vault.routes import router as vault_router
 from app.brains.routes import router as brains_router, mcp_router
 from app.webrtc import webrtc_manager
 from app.auth import near_auth_manager
-from app.auth.dependencies import require_session, require_owner
+from app.auth.dependencies import require_session, require_owner, require_setup_session
 
 app = FastAPI(
     title="NearDesk Sovereign Operator API",
@@ -245,7 +245,7 @@ async def cloud_link_pair(request: Request):
 
 
 @app.delete("/v1/setup/cloud")
-async def cloud_link_unlink(request: Request, session: Dict[str, Any] = Depends(require_owner)):
+async def cloud_link_unlink(request: Request, session: Dict[str, Any] = Depends(require_setup_session)):
     """Owner: forget this board's cloud identity (to pair it again)."""
     require_local(request)
     await cloud_link.unlink()
@@ -901,13 +901,13 @@ async def discover_nodes():
 
 @app.post("/setup")
 @app.post("/v1/pair/claim")
-async def claim_board(req: ClaimBoardRequest, session: Dict[str, Any] = Depends(require_session)):
+async def claim_board(req: ClaimBoardRequest, session: Dict[str, Any] = Depends(require_setup_session)):
     """
     Claim and provision a physical Jetson board with the operator's NEAR DID.
 
     Any verified operator may enroll a board that nobody owns yet (that is how
     a new operator gets its first hardware). A board that already belongs to
-    another operator is never taken over.
+    another operator is never taken over (require_setup_session).
     """
     current_owner = pairing_manager.find_board_owner(req.board_id)
     operator = session.get("sub") or ""

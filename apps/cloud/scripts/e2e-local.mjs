@@ -21,7 +21,8 @@ function mint(sub, isOwner, secret = vars.DESK_AUTH_SECRET, exp = Math.floor(Dat
 }
 
 const run = randomBytes(3).toString("hex");
-const OWNER = `owner-${run}.testnet`;
+const OWNER = (process.env.DESK_ADMINS || vars.DESK_ADMINS || "").split(",")[0].trim().toLowerCase();
+if (!OWNER) throw new Error("Set DESK_ADMINS in .dev.vars (see .dev.vars.example).");
 const GUEST = `guest-${run}.testnet`;
 const NOBODY = `nobody-${run}.testnet`;
 const owner = mint(OWNER, true);
@@ -53,6 +54,7 @@ check("no token -> 401", (await call("GET", "/v1/budget/me")).status === 401);
 check("forged token -> 401", (await call("GET", "/v1/budget/me", mint(GUEST, true, "x".repeat(32)))).status === 401);
 check("expired token -> 401", (await call("GET", "/v1/budget/me", mint(GUEST, false, vars.DESK_AUTH_SECRET, 1))).status === 401);
 check("guest cannot list budgets", (await call("GET", "/v1/budget/accounts", guest)).status === 403);
+check("a board owner who is not an administrator cannot list budgets", (await call("GET", "/v1/budget/accounts", mint(NOBODY, true))).status === 403);
 check("guest cannot self-allocate", (await call("PUT", `/v1/budget/accounts/${GUEST}`, guest, { allocated_usd: 5 })).status === 403);
 
 // ---- allocation rules

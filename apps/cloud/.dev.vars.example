@@ -1,3 +1,5 @@
 # Local dev secrets for `wrangler dev` (never commit). Copy the values from ../../secrets.env.
 NEARAI_API_KEY=
 DESK_AUTH_SECRET=
+# Comma separated NEAR accounts that allocate AI credit. scripts/e2e-local.mjs uses the first one.
+DESK_ADMINS=desk-admin.testnet

@@ -111,6 +111,10 @@ The token is HMAC-SHA256 signed with `DESK_AUTH_SECRET` (payload:
 `sub`, `pk`, `role`, `is_owner`, `network`, `iat`, `exp`). The browser cannot
 forge one, and the server attributes every action to the operator account.
 
+A board accepts only sessions of the account it is paired to (`403` for any other
+account, and for everything except claiming while it is unclaimed). The evaluator
+session is accepted only through the board's relay link.
+
 ```
 GET /v1/auth/session         -> { "authenticated": true, "account_id": "...", "role": "...", "is_owner": false, "expires_at": ... }
 GET /v1/auth/wallet/session  -> same, checked by the web app (no board needed)
@@ -284,19 +288,19 @@ Returns real-time financial spend against the strict $10.00 ceiling:
 
 > Served by the **NearDesk cloud** (`apps/cloud`, a Cloudflare Worker + D1), not by a board. Boards hold no NEAR AI key and keep no ledger; the web app reaches these endpoints at the same `/v1/budget*` paths through thin proxies. `POST /v1/chat` on a board forwards the operator's session to the cloud gateway (`POST /v1/gateway/chat`), which picks the model for the tier and charges the account.
 
-The owner hands out AI **credit** (USD) to NEAR accounts, inside the desk ceiling above.
+A desk administrator (an account in the Worker secret `DESK_ADMINS`) hands out AI **credit** (USD) to NEAR accounts, inside the desk ceiling above.
 Every chat call is charged to the caller's account at the real price of the model that served
 it, so a Heavy request draws more than a Light one. Accounts with no credit cannot use the AI.
-The owner is never blocked by an allocation (only by the desk ceiling) but is metered for
+An administrator is never blocked by an allocation (only by the desk ceiling) but is metered for
 visibility. Total allocations can never exceed the ceiling, and an allocation can never be set
 below what the account already spent. A call is refused up front if the balance cannot cover
 its worst case.
 
 | Endpoint | Who | What |
 |---|---|---|
-| `GET /v1/budget/me` | any session | Own `allocated_usd`, `spent_usd`, `remaining_usd`, tokens, calls; `unmetered: true` for the owner |
-| `GET /v1/budget/accounts` | owner | Every account plus `ceiling_usd`, `allocated_usd`, `unallocated_usd` |
-| `PUT /v1/budget/accounts/{account_id}` | owner | Body: exactly one of `{"allocated_usd": 2.5}` (set total) or `{"add_usd": 1}` (top up) |
+| `GET /v1/budget/me` | any session | Own `allocated_usd`, `spent_usd`, `remaining_usd`, tokens, calls; `unmetered: true` for an administrator |
+| `GET /v1/budget/accounts` | administrator | Every account plus `ceiling_usd`, `allocated_usd`, `unallocated_usd` |
+| `PUT /v1/budget/accounts/{account_id}` | administrator | Body: exactly one of `{"allocated_usd": 2.5}` (set total) or `{"add_usd": 1}` (top up) |
 
 `POST /v1/chat` refuses with `ok: false` and `error.code` of `NO_ACCOUNT_BUDGET` or
 `ACCOUNT_BUDGET_EXHAUSTED`, and returns the caller's updated `account_budget` on success.

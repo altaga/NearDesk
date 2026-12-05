@@ -2,7 +2,7 @@ import { Env } from "../env";
 import { HttpError, json } from "../http";
 import { Router } from "../router";
 import { rateLimit } from "../ratelimit";
-import { requireSession } from "../session";
+import { isDeskAdmin, requireSession } from "../session";
 import { release, reserve, settle, getAccount } from "../budget/service";
 import { costUsd, knownPrice, worstCaseUsd } from "../pricing";
 
@@ -86,8 +86,9 @@ export function gatewayRoutes(router: Router<Env>): void {
     const promptChars = JSON.stringify(messages).length + (body.tools ? JSON.stringify(body.tools).length : 0);
     const need = Math.round(worstCaseUsd(model, promptChars, maxTokens) * 1_000_000);
 
+    const admin = isDeskAdmin(env, session);
     // Hold the worst case first; throws 402 when the account or the desk cannot cover it.
-    await reserve(env, session.sub, !!session.is_owner, need);
+    await reserve(env, session.sub, admin, need);
 
     const payload: Record<string, unknown> = {
       model,
@@ -136,7 +137,7 @@ export function gatewayRoutes(router: Router<Env>): void {
       model,
       result,
       metering: { prompt_tokens: promptTokens, completion_tokens: completionTokens, cost_usd: costU / 1_000_000 },
-      account_budget: { ...accountBudget, unmetered: !!session.is_owner },
+      account_budget: { ...accountBudget, unmetered: admin },
     });
   });
 }

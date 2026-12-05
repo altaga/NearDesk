@@ -23,7 +23,8 @@ ACCOUNT = "a" * 64
 
 from app.main import app  # noqa: E402  (after the secret is set)
 
-client = TestClient(app)
+# Evaluators reach a board only through its relay link: loopback, with the link's header.
+client = TestClient(app, client=("127.0.0.1", 50000), headers={"x-neardesk-via": "relay"})
 
 
 def _judge() -> str:
@@ -55,6 +56,12 @@ def test_judge_may_start_a_chat_but_nothing_else():
     ):
         r = client.post(path, headers=h, json={})
         assert r.status_code == 403, (path, r.status_code)
+
+
+def test_judge_is_refused_outside_the_relay():
+    lan = TestClient(app, client=("192.168.1.50", 50000))
+    for headers in (_auth(_judge()), {**_auth(_judge()), "x-neardesk-via": "relay"}):
+        assert lan.get("/v1/ops/events", headers=headers).status_code == 403
 
 
 def test_a_forged_judge_claim_is_not_a_judge():

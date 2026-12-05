@@ -7,7 +7,7 @@
  *    the balance covers it), then *settles* at the real cost, or releases;
  *  - allocations can never promise more than the ceiling in total, nor sit
  *    below what an account already spent.
- * The owner is never blocked by an allocation (the ceiling still applies).
+ * A desk administrator is never blocked by an allocation (the ceiling still applies).
  */
 
 import { Env, nowSec } from "../env";
@@ -183,7 +183,7 @@ export async function setAllocation(
 }
 
 /** Hold the worst-case cost of a call. Throws if the account or the desk cannot cover it. */
-export async function reserve(env: Env, accountId: string, isOwner: boolean, needU: number): Promise<void> {
+export async function reserve(env: Env, accountId: string, isAdmin: boolean, needU: number): Promise<void> {
   const account = normalizeAccount(accountId);
   const ceiling = ceilingU(env);
 
@@ -199,8 +199,8 @@ export async function reserve(env: Env, accountId: string, isOwner: boolean, nee
   await env.DB.prepare("INSERT OR IGNORE INTO account_credits (account_id, updated_at) VALUES (?1, ?2)").bind(account, nowSec()).run();
 
   try {
-    if (isOwner) {
-      // The owner is bounded by the ceiling only. Still counted on their own row.
+    if (isAdmin) {
+      // An administrator is bounded by the ceiling only. Still counted on their own row.
       await env.DB.prepare("UPDATE account_credits SET reserved_u = reserved_u + ?2 WHERE account_id = ?1").bind(account, needU).run();
       return;
     }
@@ -215,14 +215,14 @@ export async function reserve(env: Env, accountId: string, isOwner: boolean, nee
     await env.DB.prepare("UPDATE desk_totals SET reserved_u = reserved_u - ?1 WHERE id = 1").bind(needU).run();
     const row = await env.DB.prepare("SELECT * FROM account_credits WHERE account_id = ?1").bind(account).first<Row>();
     if (!row || row.allocated_u <= 0) {
-      throw new HttpError(402, "NO_ACCOUNT_BUDGET", `${account} has no AI budget. Ask the board owner to allocate credits to it.`);
+      throw new HttpError(402, "NO_ACCOUNT_BUDGET", `${account} has no AI budget. Ask a desk administrator to allocate credits to it.`);
     }
     const left = Math.max(0, row.allocated_u - row.spent_u - row.reserved_u);
     throw new HttpError(
       402,
       "ACCOUNT_BUDGET_EXHAUSTED",
       `${account} has $${fromMicro(left).toFixed(4)} of AI budget left, and this call can cost up to $${fromMicro(needU).toFixed(4)}. ` +
-        `Pick a lighter tier or ask the board owner for more credits.`
+        `Pick a lighter tier or ask a desk administrator for more credits.`
     );
   } catch (err) {
     // Desk reservation succeeded; if the account step throws for any reason other
