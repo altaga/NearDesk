@@ -2,6 +2,8 @@
 
 Short rules for any AI agent working in this repo. Keep them current when the architecture changes.
 
+**Product thesis:** NearDesk is a **remote agent desk** for outbound-only edge boards (browser → cloud relay → board agent, Approval Gate, real jobs). **NEAR is the multichain engine** under that desk (wallet auth, registry, Chain Signatures, Intents, DID)—correct and required where those paths exist; do not pitch or UI-lead as if NEAR itself were the product. Optional LAN WebRTC is an accel, never “zero cloud.”
+
 ## Layout
 
 | Path | What |
