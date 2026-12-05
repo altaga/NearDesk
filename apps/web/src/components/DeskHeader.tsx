@@ -141,13 +141,13 @@ export const DeskHeader: React.FC<DeskHeaderProps> = ({
           </span>
         )}
 
-        {/* WebRTC Direct P2P Status Pill */}
+        {/* Optional LAN WebRTC accel — desk traffic still goes through the cloud relay */}
         <button
           type="button"
           title={
             p2pState === "connected"
-              ? "Encrypted P2P DataChannel active directly to NVIDIA Jetson (zero cloud relays)"
-              : "Click to establish direct WebRTC P2P link with Jetson"
+              ? "Optional LAN WebRTC accel is up. Day-to-day desk traffic still uses the cloud relay."
+              : "Optional: open a LAN WebRTC channel for lower latency. Not required — the board already dials the cloud relay."
           }
           onClick={() => {
             if (p2pState !== "connected") {
@@ -173,12 +173,12 @@ export const DeskHeader: React.FC<DeskHeaderProps> = ({
           />
           <span>
             {p2pState === "connected"
-              ? "P2P DIRECT"
+              ? "LAN ACCEL"
               : p2pState === "connecting"
-              ? "CONNECTING P2P..."
+              ? "LAN ACCEL…"
               : p2pState === "failed"
-              ? "P2P UNAVAILABLE - RETRY"
-              : "START P2P"}
+              ? "LAN ACCEL UNAVAILABLE"
+              : "LAN ACCEL (OPTIONAL)"}
           </span>
         </button>
       </div>

@@ -16,10 +16,16 @@ import { SwapTracker } from "./SwapTracker";
 type NearSubTab = "wallet" | "chains" | "fencing" | "audit" | "revenue" | "did" | "budget";
 
 export const NEARSovereignHub: React.FC = () => {
-  const [tab, setTab] = useState<NearSubTab>("chains");
+  const [tab, setTab] = useState<NearSubTab>("wallet");
 
   return (
     <div className="flex-1 flex flex-col gap-3 h-full min-h-0 font-mono">
+      <div className="flex flex-col gap-0.5">
+        <h2 className="text-xs font-semibold uppercase tracking-wider text-[#EDEDEF]">Chain tools</h2>
+        <p className="text-[10px] text-[#7E8492]">
+          NEAR as the multichain engine: board wallet, derived addresses, audit and DID. Powers ownership and cross-chain action under the remote agent desk.
+        </p>
+      </div>
       {/* Subtab Bar */}
       <div className="flex items-center justify-between border-b border-[#1A1D24] pb-2 text-xs">
         <div className="flex items-center gap-1.5">
@@ -32,7 +38,7 @@ export const NEARSovereignHub: React.FC = () => {
             }`}
           >
             <KeyRound className="w-3.5 h-3.5" />
-            <span>Chain Signatures (MPC)</span>
+            <span>Derived addresses</span>
           </button>
 
           <button

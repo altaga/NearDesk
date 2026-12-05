@@ -63,7 +63,8 @@ import {
   FleetRegistry,
 } from "../../lib/types";
 
-export type DeskMainView = "chat" | "machine" | "board" | "near" | "fleet" | "library";
+/** Breaking (Continuity): view id `near` was renamed to `chain` — bookmarks with view=near no longer match. */
+export type DeskMainView = "chat" | "machine" | "board" | "chain" | "fleet" | "library";
 type RightPanelTab = "chain_intents" | "security_fencing" | "audit_trail" | "agent_economy" | "did_identity";
 type LinkState = "checking" | "online" | "offline";
 
@@ -202,14 +203,13 @@ export default function DashboardPage() {
   }, []);
 
   const NAV_ITEMS: Array<{ id: DeskMainView; label: string; icon: React.FC<{ className?: string }> }> = [
-    // The fleet comes first: what the operator owns on chain is the entry
-    // point of the desk, not a corner of it.
+    // Fleet first: remote agents you own are the entry, not a chain hub.
     { id: "fleet", label: "Fleet", icon: Radio },
     { id: "chat", label: "Chat", icon: MessageSquare },
     { id: "machine", label: "Machine", icon: Terminal },
     { id: "board", label: "Board", icon: Cpu },
-    { id: "near", label: "NEAR Hub", icon: ShieldCheck },
     { id: "library", label: "Library", icon: BookOpen },
+    { id: "chain", label: "Chain", icon: ShieldCheck },
   ];
 
   // Boot loader while the stored session is read and the desk hydrates.
@@ -504,8 +504,8 @@ export default function DashboardPage() {
           {/* VIEW 3: BOARD DASHBOARD (TEGRASTATS, SMP CORES, GPU, THERMALS, PROCESSES) */}
           {effectiveView === "board" && <BoardDashboard />}
 
-          {/* VIEW 4: NEAR SOVEREIGN HUB (FULL SCREEN WEB3 SUITE) */}
-          {effectiveView === "near" && <NEARSovereignHub />}
+          {/* Chain tools (wallets, DID, swaps) — infra, not the product thesis */}
+          {effectiveView === "chain" && <NEARSovereignHub />}
 
           {/* VIEW 5: FLEET MANAGER (REGISTRY + DISCOVERY, USB GADGET, LAN, EMULATORS) */}
           {effectiveView === "fleet" && (

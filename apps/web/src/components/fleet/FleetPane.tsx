@@ -54,16 +54,16 @@ export const FleetPane: React.FC<FleetPaneProps> = ({ onOpenPairing, account, re
           <Radio className="w-4 h-4 text-[#00EC97]" />
           <div>
             <h2 className="text-xs font-semibold uppercase tracking-wider text-[#EDEDEF]">
-              NearDesk Hardware Fleet
+              Remote agent fleet
             </h2>
             <p className="text-[10px] text-[#7E8492]">
               {chainUnreachable
                 ? "The registry could not be read from the chain"
                 : registry
-                ? `Operator ${registry.operator.slice(0, 8)}... — ${boards.length} board${
+                ? `Operator ${registry.operator.slice(0, 8)}… — ${boards.length} agent board${
                     boards.length === 1 ? "" : "s"
-                  } in your registry`
-                : "Loading your hardware registry..."}
+                  } (outbound relay link)`
+                : "Loading your agent fleet…"}
             </p>
           </div>
         </div>
@@ -81,7 +81,7 @@ export const FleetPane: React.FC<FleetPaneProps> = ({ onOpenPairing, account, re
             className="px-3 py-1.5 bg-[#00EC97] hover:bg-[#00FFA3] text-[#08090B] font-semibold text-xs rounded flex items-center gap-1.5 transition-colors"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>Pair Jetson Board</span>
+            <span>Pair board</span>
           </button>
         </div>
       </div>
@@ -122,15 +122,15 @@ export const FleetPane: React.FC<FleetPaneProps> = ({ onOpenPairing, account, re
           </div>
           <div className="flex flex-col gap-1.5 max-w-md">
             <h3 className="text-sm font-semibold text-[#EDEDEF]">
-              Your hardware registry is empty
+              No remote agents paired yet
             </h3>
             <p className="text-[11px] text-[#7E8492] leading-relaxed font-sans">
-              No Jetson boards are registered under{" "}
+              No boards are registered under{" "}
               <span className="text-[#00EC97] font-mono">
-                {registry?.operator.slice(0, 12)}...
+                {registry?.operator.slice(0, 12)}…
               </span>
-              . The rest of the desk stays locked until you pair one, because there is no
-              edge hardware to act on yet.
+              . Pair one nearby: after claim it only dials out to the cloud relay, and the desk
+              reaches its agent from anywhere.
             </p>
           </div>
           <button
@@ -138,7 +138,7 @@ export const FleetPane: React.FC<FleetPaneProps> = ({ onOpenPairing, account, re
             className="px-4 py-2.5 bg-[#00EC97] hover:bg-[#00FFA3] text-[#08090B] font-semibold text-xs rounded flex items-center gap-2 transition-colors"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>Pair a Jetson board</span>
+            <span>Pair a board</span>
           </button>
         </div>
       ) : (
@@ -147,57 +147,78 @@ export const FleetPane: React.FC<FleetPaneProps> = ({ onOpenPairing, account, re
           <div className="flex flex-col gap-2">
             <div className="flex items-center gap-2 text-[10px] uppercase tracking-wider text-[#6B7280]">
               <Boxes className="w-3 h-3" />
-              <span>Registered hardware</span>
+              <span>Paired agents</span>
               <span className="text-[#3A404F]">|</span>
               <span className="text-[#00EC97] normal-case">{boards.length}</span>
             </div>
 
             {boards.length === 0 ? (
               <p className="text-[11px] text-[#6B7280] font-sans">
-                Reading your registry from the NEAR chain...
+                Reading your fleet registry…
               </p>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                {boards.map((board) => (
+                {boards.map((board) => {
+                  const shortDid = board.declaration_pubkey
+                    ? `did:near:${board.declaration_pubkey.slice(0, 8)}…${board.declaration_pubkey.slice(-4)}`
+                    : null;
+                  return (
                   <div
                     key={board.board_id}
                     className="bg-[#0A0C0F] border border-[#00EC97]/40 rounded p-3 flex flex-col gap-2.5"
                   >
                     <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
                         <div
-                          className={`w-2 h-2 rounded-full ${
+                          className={`w-2 h-2 rounded-full shrink-0 ${
                             board.connected ? "bg-[#00EC97]" : "bg-neutral-600"
                           }`}
                         />
-                        <span className="text-xs font-semibold text-[#EDEDEF]">
+                        <span className="text-xs font-semibold text-[#EDEDEF] truncate">
                           {board.board_id}
                         </span>
                       </div>
                       <span
-                        className={`text-[9px] font-mono px-2 py-0.5 rounded border uppercase ${
+                        className={`text-[9px] font-mono px-2 py-0.5 rounded border uppercase shrink-0 ${
                           board.connected
                             ? "bg-[#0E1512] text-[#00EC97] border-[#00EC97]/30"
                             : "bg-[#14161C] text-[#6B7280] border-[#1E222A]"
                         }`}
+                        title={
+                          board.connected
+                            ? "Board has an active outbound WebSocket to the cloud relay"
+                            : "Waiting for the board to dial /v1/agent/connect"
+                        }
                       >
-                        {board.connected ? "ONLINE" : "OFFLINE"}
+                        {board.connected ? "RELAY UP" : "RELAY DOWN"}
                       </span>
                     </div>
 
                     <div className="flex flex-col gap-1 text-[10px] text-[#7E8492] bg-[#0E1015] p-2 rounded border border-[#16181F]">
-                      <div className="flex items-center justify-between">
-                        <span>Endpoint:</span>
-                        <span className="text-[#EDEDEF]">{board.endpoint}</span>
-                      </div>
+                      {shortDid ? (
+                        <div className="flex items-center justify-between gap-2">
+                          <span>Agent DID:</span>
+                          <span className="text-[#EDEDEF] font-mono truncate" title={`did:near:${board.declaration_pubkey}`}>
+                            {shortDid}
+                          </span>
+                        </div>
+                      ) : null}
                       <div className="flex items-center justify-between">
                         <span>Hardware:</span>
                         <span className="text-[#00EC97]">{board.hardware_type}</span>
                       </div>
                       <div className="flex items-center justify-between">
-                        <span>Link:</span>
-                        <span className="text-[#9CA3AF]">{board.connection_type}</span>
+                        <span>Path:</span>
+                        <span className="text-[#9CA3AF]">
+                          {board.connected ? "outbound cloud relay" : "no outbound link yet"}
+                        </span>
                       </div>
+                      {board.endpoint ? (
+                        <div className="flex items-center justify-between gap-2">
+                          <span>Setup endpoint:</span>
+                          <span className="text-[#555C6E] truncate">{board.endpoint}</span>
+                        </div>
+                      ) : null}
                     </div>
 
                     <div className="flex items-center justify-between text-[10px] text-[#555C6E]">
@@ -208,14 +229,15 @@ export const FleetPane: React.FC<FleetPaneProps> = ({ onOpenPairing, account, re
                           }`}
                         />
                         {board.declaration_verified
-                          ? "Signed declaration verified (station key)"
+                          ? "Owner↔board link verified"
                           : board.on_chain_registration === "unsigned"
                           ? "Unsigned: no station key available"
                           : "Declaration not signed"}
                       </span>
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
