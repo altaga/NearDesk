@@ -23,7 +23,7 @@ Edge AI hardware (Jetson and similar) usually forces a bad tradeoff: open inboun
 
 ## Continuity disclosure
 
-NearDesk existed before this event (desk, relay, pairing, approvals, chain tools). Continuity work in this window reframes and hardens the remote-agent product: IA/nav break (`near` → `chain`), relay-first UX, security patches (Next.js advisories, CORS allowlists, ownership oracle closed, judge tool surface shrunk), and accessibility baselines. See `docs/CONTINUITY.md` and git history for before vs during.
+NearDesk existed before this event (desk, relay, pairing, approvals, chain tools). Continuity work in this window reframes and hardens the remote-agent product: IA/nav break (`near` → `chain`), relay-first UX, RFC 10017 `__Host-nd_session` HttpOnly cookies (no token in localStorage), CSRF companion headers on BFF mutators, cookie-only relay proxies, security patches (Next.js advisories, CORS allowlists, ownership oracle closed, judge tool surface shrunk), and accessibility baselines. See `docs/CONTINUITY.md` and git history for before vs during.
 
 ## Architecture (judge skim)
 
@@ -46,7 +46,8 @@ Operator browser ──► Desk (Vercel)
 
 ## Gaps (honest)
 
-- Same-origin desk traffic uses HttpOnly `__Host-nd_session`. A short-lived in-memory token still exists only for rare cross-origin local board setup calls; it is never written to localStorage.
+- Same-origin desk traffic uses HttpOnly `__Host-nd_session`. A short-lived in-memory Bearer exists only after `POST …/session/setup-bearer` for rare cross-origin local board setup; verify no longer returns a token in JSON.
+- Production Vercel may lag local Continuity commits until redeployed—judge the git window + live demo after deploy.
 - Do not treat optional LAN WebRTC as the product path—it is an accel only.
 
 ## Built with
