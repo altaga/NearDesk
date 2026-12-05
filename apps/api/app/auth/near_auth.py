@@ -182,24 +182,17 @@ class NearAuthManager:
                 "code": "RPC_UNAVAILABLE"
             }
         if not onchain_keys:
-            # Fallback check: if account is an implicit account, public key hash is account_id
-            is_implicit = False
-            try:
-                raw_pk = b58decode(cleaned_pk.replace("ed25519:", ""))
-                if raw_pk.hex() == account_id.lower():
-                    is_implicit = True
-            except Exception:
-                pass
-                
-            if not is_implicit:
-                logger.warning(f"[Auth] Account {account_id} not found on NEAR {network} RPC")
-                return {
-                    "verified": False,
-                    "error": f"Account {account_id} has no registered access keys on NEAR {network}.",
-                    "code": "ACCOUNT_NOT_ONCHAIN"
-                }
+            # Fail closed for implicit accounts too: an unused keypair whose
+            # hex matches the account id is not an on-chain login until the
+            # account exists with a FullAccess key the RPC can list.
+            logger.warning(f"[Auth] Account {account_id} not found on NEAR {network} RPC")
+            return {
+                "verified": False,
+                "error": f"Account {account_id} has no registered access keys on NEAR {network}.",
+                "code": "ACCOUNT_NOT_ONCHAIN"
+            }
 
-        if onchain_keys and cleaned_pk not in onchain_keys:
+        if cleaned_pk not in onchain_keys:
             logger.warning(f"[Auth] Key {cleaned_pk} is not authorized for account {account_id} on-chain")
             return {
                 "verified": False,
@@ -207,14 +200,7 @@ class NearAuthManager:
                 "code": "KEY_NOT_AUTHORIZED"
             }
 
-        # 3. Verify ED25519 mathematical signature
-        #
-        # Two encodings are accepted, both against the same key and the same
-        # challenge message:
-        #  - NEP-413 (what NEAR wallets produce):
-        #        payload = sha256(message) || nonce(32B) || recipient
-        #  - raw Ed25519 over the message bytes (the node's own key, and any
-        #    signer that does not implement NEP-413).
+        # 3. Verify ED25519 mathematical signature (strict NEP-413 only).
         try:
             pubkey_raw = b58decode(cleaned_pk.replace("ed25519:", ""))
             if len(pubkey_raw) != 32:
