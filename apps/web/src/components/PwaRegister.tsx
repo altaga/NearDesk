@@ -36,7 +36,7 @@ export function PwaRegister() {
         await installEvent.prompt();
         setInstallEvent(null);
       }}
-      className="fixed bottom-3 right-3 z-50 flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-mono text-black bg-[#00EC97] rounded shadow-lg hover:bg-[#00FFA3]"
+      className="fixed bottom-3 end-3 z-50 flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-mono text-black bg-[#00EC97] rounded shadow-lg hover:bg-[#00FFA3]"
       aria-label="Install NearDesk as an app"
     >
       <Download className="w-3 h-3" /> Install app
