@@ -4,69 +4,59 @@
 
 # NearDesk System Architecture
 
-NearDesk is organized as a modular monorepo separating edge hardware drivers, the core operator API, and the sovereign Next.js web console.
+NearDesk is a modular monorepo for a **remote agent desk**: browser desk → cloud relay → outbound-only board agent. NEAR is the multichain engine underneath (auth, registry, MPC, Intents, DID)—not the product headline. Binding invariants live in `AGENTS.md`.
 
 ---
 
 ## 1. High-Level Topology
 
 ```
-┌────────────────────────────────────────────────────────┐
-│               NearDesk Web Console (Next.js)           │
-│  - Operator Chat Stream (Nova)                         │
-│  - Live Hardware & Thermal Telemetry                   │
-│  - NEAR Chain Signatures Key Deriver & Visualizer      │
-│  - NEAR Intents 1Click Solver Swap Widget              │
-│  - Scoped FunctionCall Access Key Fencing              │
-│  - On-Chain Verifiable Action Audit Trail              │
-│  - Agent Economy Peer Micropayments Engine             │
-│  - Interactive Human-in-the-Loop Approval Queue        │
-└───────────────────────────▲────────────────────────────┘
-                            │ HTTP / WebSockets (Port 8000)
-┌───────────────────────────▼────────────────────────────┐
-│               NearDesk Core API (FastAPI)              │
-│  - Hybrid Router (Local Deterministic vs NEAR AI)      │
-│  - Strict Budget Guard ($10.00 Ceiling Meter)          │
-│  - Chain Signatures MPC Client (v1.signer)             │
-│  - NEAR Intents 1Click Client (ChainDefuser)           │
-│  - Agent Key Fencing Manager (FunctionCall Keys)       │
-│  - On-Chain Audit Trail Recorder                       │
-│  - Agent Economy & Paid Edge Services Engine           │
-│  - Approval Gate Engine                                │
-└───────────────────────────▲────────────────────────────┘
-                            │
-            ┌───────────────┴───────────────┐
-            │                               │
-┌───────────▼──────────────┐   ┌────────────▼─────────────┐
-│  NVIDIA Jetson Edge Node │   │  NEAR Protocol Network   │
-│  - Tegra Stats & Sysfs   │   │  - cloud-api.near.ai     │
-│  - Local Edge LLM        │   │  - v1.signer (MPC)       │
-│  - Board Agent Daemon    │   │  - 1Click Solvers        │
-│  - Private Memory        │   │  - Testnet Audit Blocks  │
-└──────────────────────────┘   └──────────────────────────┘
+Operator browser (Next.js on Vercel)
+   │  same-origin /v1/*  + HttpOnly __Host-nd_session
+   ▼
+Desk BFF (apps/web route handlers)
+   │  cookie → Bearer to cloud
+   ▼
+NearDesk Cloud (Cloudflare Worker + D1 + Durable Object)
+   │  AI gateway + credit ledger + pairing + relay
+   ▲
+   │ outbound WebSocket (/v1/agent/connect)
+Board agent (apps/board-agent) ──► Board API (apps/api on Jetson / emu)
+   │ Approval Gate, tools, files, jobs, telemetry
+   └─ NEAR engine on board: registry key, Chain Signatures, Intents (when used)
 ```
+
+Day-to-day desk traffic never dials the board address. Setup/pairing is the only local step. Optional LAN WebRTC is an accel only.
 
 ---
 
 ## 2. Component Breakdown
 
-### A. Core Operator API (`apps/api`)
-- **`app/near_ai/budget.py`:** Enforces a hard $10.00 budget ceiling on all outbound cloud inference. Records token usage, prompt/completion estimates, and writes to a persistent JSON ledger.
-- **`app/near_ai/client.py`:** Connects to `https://cloud-api.near.ai/v1`. Supports chat completions and validates cryptographic TEE attestation reports (`/v1/attestation/report`).
-- **`app/near_chain/mpc.py`:** Handles cross-chain address derivation for Bitcoin, Ethereum, Solana, and Base using the NEAR MPC root key. Crafts signing payloads for the `v1.signer` contract.
-- **`app/near_chain/keys.py`:** Manages Scoped FunctionCall Access Keys and gas allowances on NEAR, protecting the master account from rogue agent behavior.
-- **`app/near_chain/audit.py`:** Hashes approved operations and generates verifiable receipts anchored into NEAR blocks with testnet explorer URLs.
-- **`app/near_agent/identity.py`:** Provides on-chain Agent Registry profile, DID metadata, and hardware capability declarations.
-- **`app/near_agent/services.py`:** Implements peer-to-peer Agent Economy, enabling other agents on NEAR to purchase private edge compute and attestation services.
-- **`app/near_intents/swap.py`:** Communicates with the 1Click swap API and Defuse solver network for cross-chain liquidity.
-- **`app/guardrails/approval.py`:** In-memory authorization queue. Commands, transaction signing, and disk edits remain in `pending` state until the human operator signs off.
-- **`app/board/telemetry.py`:** Samples hardware state from Jetson sysfs/tegrastats or host GPUs.
+### A. Desk (`apps/web`)
+- Next.js 14 operator UI: chat, machine, board, library, chain, fleet.
+- Wallet sign-in (`/v1/auth/wallet/*`), BFF session cookie, CSRF companion header on mutators.
+- Proxies: `/v1/budget*`, `/v1/cloud/*`, catch-all `/v1/*` → Worker relay.
+- No board URL in Vercel env for day-to-day work.
 
-### B. Sovereign Web Desk (`apps/web`)
-- Built with **Next.js 14**, **Tailwind CSS**, and **Lucide Icons**.
-- Adheres to Swiss design principles: dark obsidian surfaces (`#08090B`), NEAR emerald accent (`#00EC97`), clean 1px borders, and monospace data representation.
-- Provides real-time tabbed views for Multi-Chain Signatures, Key Fencing, Audit Trail, and Agent Economy.
+### B. Cloud (`apps/cloud`)
+- Only holder of the NEAR AI key and the micro-USD credit ledger (D1).
+- Pairing, devices, Durable Object relay, TEE attestation checks.
+- Boards send a tier (`light` / `smart` / `heavy`); Worker picks model and charges.
 
-### C. Board Agent & Emulator (`apps/board-agent`, `apps/board-emu`)
-- **`apps/board-agent`:** Standalone Python daemon that monitors board health, dials out to the API, and manages local edge tasks.
-- **`apps/board-emu`:** A Docker container with simulated Tegra/sysfs releases, enabling developers to test edge agent workflows without physical Jetson hardware.
+### C. Board API (`apps/api`)
+- FastAPI on the device: tools, approvals, files, jobs, chat sessions, `cloudlink/`.
+- Board holds its own Ed25519 key / DID; no AI key and no credit ledger on device.
+- Risky actions wait in the Approval Gate until the operator authorizes them.
+
+### D. Board agent & emulator (`apps/board-agent`, `apps/board-emu`)
+- **board-agent:** outbound WebSocket client to the cloud relay.
+- **board-emu:** Docker fake boards for local pairing / e2e without Jetson hardware.
+
+### E. Contracts (`contracts/`)
+- `registry_core` + `hardware_registry`: board key ↔ owner link on NEAR. Readers verify from chain; never trust the contract list alone for named owners.
+
+---
+
+## 3. Continuity note
+
+Older diagrams that showed browser HTTP directly to port 8000, or AI budget ledgers on the board API, are obsolete. Prefer this file, `AGENTS.md`, and `docs/CONTINUITY.md`.
