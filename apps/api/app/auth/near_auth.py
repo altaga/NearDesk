@@ -13,7 +13,6 @@ from app.near_chain.onchain import b58decode, b58encode, post_rpc
 from app.board.pairing import pairing_manager
 from app.board import identity
 from app.config import settings
-from app.auth.session import issue_session_token
 
 logger = logging.getLogger("neardesk.auth")
 
@@ -291,15 +290,9 @@ class NearAuthManager:
             )
             is_owner = True
 
-        # Generate cryptographic session token (HMAC signed, unforgeable)
-        token = issue_session_token(
-            account_id=account_id,
-            public_key=cleaned_pk,
-            role="operator_owner" if is_owner else "guest_fenced",
-            is_owner=is_owner,
-            network=network,
-        )
-
+        # Desk login mints the HttpOnly session in the BFF. This board endpoint
+        # only proves the wallet signature — it must never return a Bearer in
+        # JSON (RFC 10017 / XSS must not receive a stashable token).
         role = "operator_owner" if is_owner else "guest_fenced"
         logger.info(f"✅ [Auth SUCCESS] {account_id} cryptographically verified! Owner={is_owner}, Role={role}")
 
@@ -309,11 +302,10 @@ class NearAuthManager:
             "public_key": cleaned_pk,
             "is_owner": is_owner,
             "role": role,
-            "token": token,
             "expires_in": 86400,
             "signature_verified_at": time.time(),
             "signature_mode": signature_mode,
-            "fencing_mode": "Fenced Root Execution" if is_owner else "Sandboxed Guest"
+            "fencing_mode": "Fenced Root Execution" if is_owner else "Sandboxed Guest",
         }
 
     async def _fetch_onchain_access_keys(self, account_id: str, rpc_url: str) -> Optional[List[str]]:

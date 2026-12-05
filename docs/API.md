@@ -77,7 +77,8 @@ the official NEP-413 test vectors (`npm run test:nep413` in `apps/web`).
 POST /v1/auth/wallet/verify
 { "account_id": "...", "public_key": "ed25519:...", "signature": "<base64>",
   "nonce": "...", "sign_nonce": "<base64 32B>", "timestamp": ..., "network": "testnet" }
--> { "verified": true, "role": "operator_owner" | "guest_fenced", "token": "<signed session>", "expires_in": 86400 }
+-> { "verified": true, "role": "operator_owner" | "guest_fenced", "expires_in": 86400 }
+  (no session token in the body — desk login mints the HttpOnly cookie via the BFF)
 ```
 
 The server rebuilds the challenge from the data it issued (never from the

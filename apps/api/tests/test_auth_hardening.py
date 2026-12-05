@@ -80,7 +80,10 @@ def test_valid_nep413_signature_logs_in_and_session_is_verifiable():
     chal = near_auth_manager.generate_challenge(ACCOUNT)
     res = _login(key, chal, key.nep413(chal))
     assert res["verified"] is True and res["is_owner"] is True
-    session = verify_session_token(res["token"])
+    assert "token" not in res  # RFC 10017: board verify must not return a Bearer
+    # Sessions are minted by the desk BFF; board verify only proves the wallet.
+    token = issue_session_token(ACCOUNT, key.public, role="operator_owner", is_owner=True)
+    session = verify_session_token(token)
     assert session and session["sub"] == ACCOUNT and session["pk"] == key.public
 
 

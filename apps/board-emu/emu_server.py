@@ -288,14 +288,15 @@ async def auth_verify(req: VerifyRequest):
     
     is_owner = (owner is not None and req.account_id.lower() == owner.lower()) or not state.get("paired")
 
-    token = f"board_{BOARD_ID}_{secrets.token_hex(16)}"
+    # Match the real board: prove the wallet, never return a Bearer in JSON.
     return {
+        "verified": True,
         "status": "authorized",
         "account_id": req.account_id,
         "public_key": req.public_key,
         "role": "operator_owner" if is_owner else "guest_fenced",
+        "is_owner": is_owner,
         "fencing_mode": "on_chain_ed25519",
-        "token": token,
         "signature_verified_at": time.time(),
     }
 
