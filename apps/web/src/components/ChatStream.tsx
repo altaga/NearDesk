@@ -34,6 +34,8 @@ const TIERS: Array<{ id: ChatTier; label: string; hint: string }> = [
 interface ChatStreamProps {
   onBudgetUpdate?: () => void;
   onApprovalUpdate?: () => void;
+  pendingApprovalsCount?: number;
+  onOpenApprovals?: () => void;
 }
 
 const INTRO: ChatMessage = {
@@ -70,6 +72,8 @@ const INPUT_MAX_PX = 72;
 export const ChatStream: React.FC<ChatStreamProps> = ({
   onBudgetUpdate,
   onApprovalUpdate,
+  pendingApprovalsCount = 0,
+  onOpenApprovals,
 }) => {
   const [messages, setMessages] = useState<ChatMessage[]>([{ ...INTRO, timestamp: Date.now() }]);
   const [sessions, setSessions] = useState<ChatSessionInfo[]>([]);
@@ -338,6 +342,24 @@ export const ChatStream: React.FC<ChatStreamProps> = ({
             </>
           ) : null}
           <span className="text-[#6B7280] ms-auto">outbound cloud path</span>
+        </div>
+      )}
+      {pendingApprovalsCount > 0 && onOpenApprovals && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-1.5 text-[11px] font-mono text-amber-100 bg-amber-500/10 border-b border-amber-500/25"
+        >
+          <span>
+            Approval Gate: {pendingApprovalsCount} pending action
+            {pendingApprovalsCount === 1 ? "" : "s"} waiting for you
+          </span>
+          <button
+            type="button"
+            onClick={onOpenApprovals}
+            className="ms-auto px-2 py-0.5 rounded bg-amber-400/90 hover:bg-amber-300 text-[#08090B] font-semibold text-[10px] uppercase tracking-wider min-h-8"
+          >
+            Review
+          </button>
         </div>
       )}
       {/* Messages Scroll Area */}

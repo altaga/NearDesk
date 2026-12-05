@@ -372,11 +372,30 @@ export async function fetchFleetRegistry(): Promise<FleetRegistry | null> {
     const registry: FleetRegistry = await res.json();
     // A registered board is "online" when the cloud says its outbound link is up (not when this browser can
     // reach the board's own address: after setup the desk never uses that address).
+    // Evaluator sessions have no chain boards under the judge account: the cloud's demo
+    // device list is the fleet they may reach.
     try {
       const devs = await authedFetch("/v1/cloud/devices", { cache: "no-store", signal: AbortSignal.timeout(8000) });
       if (devs.ok) {
-        const list: Array<{ board_id?: string; online?: boolean }> = (await devs.json()).devices || [];
-        registry.boards = registry.boards.map((b) => ({ ...b, connected: list.some((d) => d.board_id === b.board_id && d.online) }));
+        const list: CloudDevice[] = (await devs.json()).devices || [];
+        if (registry.boards.length > 0) {
+          registry.boards = registry.boards.map((b) => ({
+            ...b,
+            connected: list.some((d) => d.board_id === b.board_id && d.online),
+          }));
+        } else if (list.length > 0) {
+          registry.boards = list.map((d) => ({
+            board_id: d.board_id || d.name || d.id,
+            hardware_type: d.hostname || (d.demo ? "demo board" : "paired board"),
+            endpoint: "",
+            connection_type: "cloud_relay",
+            paired_at: d.created_at || 0,
+            owner: "cloud",
+            connected: !!d.online,
+          }));
+          registry.count = registry.boards.length;
+          registry.source = "cloud_devices";
+        }
       }
     } catch {
       /* without the cloud's answer the board simply is not shown as online */
@@ -474,6 +493,8 @@ export interface CloudDevice {
   hostname: string | null;
   online: boolean;
   last_seen: number | null;
+  demo?: boolean;
+  created_at?: number;
 }
 
 async function boardJson(url: string, init?: RequestInit): Promise<{ ok: boolean; status: number; body: any }> {
@@ -499,6 +520,27 @@ export async function fetchCloudDevices(): Promise<CloudDevice[]> {
     return (await res.json()).devices || [];
   } catch {
     return [];
+  }
+}
+
+/** Owner-only: open or close a paired board to the read-only /judging door. */
+export async function setCloudDeviceDemo(
+  deviceId: string,
+  enabled: boolean
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  try {
+    const res = await authedFetch(`${API_BASE}/cloud/devices/${encodeURIComponent(deviceId)}/demo`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ enabled }),
+    });
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      return { ok: false, error: body.detail || body.error?.message || `HTTP ${res.status}` };
+    }
+    return { ok: true };
+  } catch {
+    return { ok: false, error: "Could not reach the cloud to update demo access." };
   }
 }
 

@@ -2,7 +2,13 @@
 
 import React, { useState, useEffect } from "react";
 import { Radio, RefreshCw, Plus, Shield, Cpu, Boxes, CircleSlash } from "lucide-react";
-import { discoverNodes, fetchPairingStatus, fetchFleetRegistry } from "../../lib/api";
+import {
+  discoverNodes,
+  fetchPairingStatus,
+  fetchCloudDevices,
+  setCloudDeviceDemo,
+  CloudDevice,
+} from "../../lib/api";
 import {
   DiscoveredNode,
   BoardPairingStatus,
@@ -14,11 +20,21 @@ interface FleetPaneProps {
   onOpenPairing: () => void;
   account: NearAccountStatus | null;
   registry: FleetRegistry | null;
+  isJudge?: boolean;
+  onFleetChanged?: () => void;
 }
 
-export const FleetPane: React.FC<FleetPaneProps> = ({ onOpenPairing, account, registry }) => {
+export const FleetPane: React.FC<FleetPaneProps> = ({
+  onOpenPairing,
+  account,
+  registry,
+  isJudge = false,
+  onFleetChanged,
+}) => {
   const [nodes, setNodes] = useState<DiscoveredNode[]>([]);
   const [pairingStatus, setPairingStatus] = useState<BoardPairingStatus | null>(null);
+  const [cloudDevices, setCloudDevices] = useState<CloudDevice[]>([]);
+  const [demoBusy, setDemoBusy] = useState<string | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
 
   // Only boards that answered AND are not already in the registry (a claimed board is not "discovered" again).
@@ -27,13 +43,27 @@ export const FleetPane: React.FC<FleetPaneProps> = ({ onOpenPairing, account, re
 
   const loadFleet = async () => {
     setLoading(true);
-    const [discovered, status] = await Promise.all([
+    const [discovered, status, devices] = await Promise.all([
       discoverNodes(),
       fetchPairingStatus(),
+      fetchCloudDevices(),
     ]);
     setNodes(discovered);
     if (status) setPairingStatus(status);
+    setCloudDevices(devices);
     setLoading(false);
+  };
+
+  const toggleDemo = async (deviceId: string, enabled: boolean) => {
+    setDemoBusy(deviceId);
+    const result = await setCloudDeviceDemo(deviceId, enabled);
+    setDemoBusy(null);
+    if (!result.ok) {
+      window.alert(result.error);
+      return;
+    }
+    await loadFleet();
+    onFleetChanged?.();
   };
 
   useEffect(() => {
@@ -76,13 +106,15 @@ export const FleetPane: React.FC<FleetPaneProps> = ({ onOpenPairing, account, re
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
           </button>
-          <button
-            onClick={onOpenPairing}
-            className="px-3 py-1.5 bg-[#00EC97] hover:bg-[#00FFA3] text-[#08090B] font-semibold text-xs rounded flex items-center gap-1.5 transition-colors"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Pair board</span>
-          </button>
+          {!isJudge && (
+            <button
+              onClick={onOpenPairing}
+              className="px-3 py-1.5 bg-[#00EC97] hover:bg-[#00FFA3] text-[#08090B] font-semibold text-xs rounded flex items-center gap-1.5 transition-colors min-h-11"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Pair board</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -168,6 +200,9 @@ export const FleetPane: React.FC<FleetPaneProps> = ({ onOpenPairing, account, re
                   const shortDid = board.declaration_pubkey
                     ? `did:near:${board.declaration_pubkey.slice(0, 8)}…${board.declaration_pubkey.slice(-4)}`
                     : null;
+                  const cloud = cloudDevices.find(
+                    (d) => d.board_id === board.board_id || d.name === board.board_id
+                  );
                   return (
                   <div
                     key={board.board_id}
@@ -227,19 +262,42 @@ export const FleetPane: React.FC<FleetPaneProps> = ({ onOpenPairing, account, re
                       ) : null}
                     </div>
 
-                    <div className="flex items-center justify-between text-[10px] text-[#555C6E]">
-                      <span className="flex items-center gap-1">
+                    <div className="flex items-center justify-between text-[10px] text-[#555C6E] gap-2">
+                      <span className="flex items-center gap-1 min-w-0">
                         <Shield
-                          className={`w-2.5 h-2.5 ${
+                          className={`w-2.5 h-2.5 shrink-0 ${
                             board.declaration_verified ? "text-[#00EC97]" : "text-amber-400"
                           }`}
                         />
-                        {board.declaration_verified
-                          ? "Owner↔board link verified"
-                          : board.on_chain_registration === "unsigned"
-                          ? "Unsigned: no station key available"
-                          : "Declaration not signed"}
+                        <span className="truncate">
+                          {board.declaration_verified
+                            ? "Owner↔board link verified"
+                            : board.on_chain_registration === "unsigned"
+                            ? "Unsigned: no station key available"
+                            : registry?.source === "cloud_devices"
+                            ? "Reached via cloud relay"
+                            : "Declaration not signed"}
+                        </span>
                       </span>
+                      {!isJudge && cloud && (
+                        <button
+                          type="button"
+                          disabled={demoBusy === cloud.id}
+                          onClick={() => void toggleDemo(cloud.id, !cloud.demo)}
+                          className={`shrink-0 px-2 py-1 rounded border text-[9px] uppercase tracking-wider font-semibold min-h-8 ${
+                            cloud.demo
+                              ? "border-[#00EC97]/40 text-[#00EC97] bg-[#0E1512]"
+                              : "border-[#2A2F3A] text-[#9CA3AF] hover:text-[#EDEDEF]"
+                          }`}
+                          title="Open this board to the read-only /judging evaluator door"
+                        >
+                          {demoBusy === cloud.id
+                            ? "…"
+                            : cloud.demo
+                            ? "Demo ON"
+                            : "Open to judging"}
+                        </button>
+                      )}
                     </div>
                   </div>
                   );

@@ -313,16 +313,16 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
               <span className="text-[10px] uppercase tracking-wider text-[#00EC97] font-semibold">Pre-Flight Safety Verifications</span>
               <div className="flex flex-col gap-1.5 text-[#EDEDEF]">
                 <div className="flex items-center justify-between">
-                  <span>Physical Approval Gates</span>
+                  <span>Human Approval Gate</span>
                   <span className="text-[#00EC97] font-medium">ARMED</span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span>Hard LLM Budget Limit</span>
-                  <span className="text-[#00EC97] font-medium">$10.00 USD CAP</span>
+                  <span>Cloud AI credit ceiling</span>
+                  <span className="text-[#00EC97] font-medium">desk-bounded</span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span>WebSocket Node Relay</span>
-                  <span className="text-[#00EC97] font-medium">ws://:8000/v1/agent/ws</span>
+                  <span>Outbound cloud relay</span>
+                  <span className="text-[#00EC97] font-medium">board dials out</span>
                 </div>
               </div>
             </div>

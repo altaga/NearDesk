@@ -11,6 +11,8 @@ function allowed(method: string, path: string): boolean {
   if (method === "POST" && path === "pair/claim") return true;
   if (method === "GET" && path === "devices") return true;
   if (method === "DELETE" && /^devices\/[A-Za-z0-9-]{8,64}$/.test(path)) return true;
+  // Owner opens a paired board to /judging evaluators.
+  if (method === "PUT" && /^devices\/[A-Za-z0-9-]{8,64}\/demo$/.test(path)) return true;
   return false;
 }
 
@@ -24,4 +26,5 @@ async function handle(req: Request, { params }: { params: { path: string[] } }) 
 
 export const GET = handle;
 export const POST = handle;
+export const PUT = handle;
 export const DELETE = handle;

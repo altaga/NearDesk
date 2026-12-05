@@ -107,6 +107,9 @@ export default function DashboardPage() {
       ? "has-boards"
       : "empty";
 
+  const isJudge = walletSession?.role === "judge_readonly";
+  // Operators lock on an empty on-chain registry. Evaluators never own chain
+  // boards: their fleet comes from cloud demo devices (merged in fetchFleetRegistry).
   const deskLocked = registryState === "empty";
 
   // While the desk is locked the fleet IS the desk: we do not even paint the
@@ -389,24 +392,36 @@ export default function DashboardPage() {
           </div>
         )}
 
-        {/* The hardware gate: the desk needs a board registered under this account. */}
+        {/* The hardware gate: operators need a registered board; evaluators need a demo board. */}
         {deskLocked && (
           <div className="flex items-center gap-2.5 px-3.5 py-2 bg-[#0E1512] border-b border-[#00EC97]/30 text-[11px] text-[#EDEDEF] font-mono">
             <CircleSlash className="w-3.5 h-3.5 shrink-0 text-[#00EC97]" />
             <span className="flex-1">
-              No board is registered under{" "}
-              <span className="text-[#00EC97]">
-                {fleetRegistry?.operator.slice(0, 12)}...
-              </span>{" "}
-              on the chain. The desk stays locked until you pair one: there is no hardware to act
-              on yet.
+              {isJudge ? (
+                <>
+                  No demo board is open to evaluators right now. Ask the owner to flip{" "}
+                  <span className="text-[#00EC97]">Open to judging</span> on a paired board in
+                  Fleet before this door has hardware to show.
+                </>
+              ) : (
+                <>
+                  No board is registered under{" "}
+                  <span className="text-[#00EC97]">
+                    {fleetRegistry?.operator.slice(0, 12)}...
+                  </span>{" "}
+                  on the chain. The desk stays locked until you pair one: there is no hardware to act
+                  on yet.
+                </>
+              )}
             </span>
-            <button
-              onClick={() => setIsOnboardingOpen(true)}
-              className="px-2.5 py-1 bg-[#00EC97] hover:bg-[#00FFA3] text-[#08090B] font-semibold rounded text-[10px] uppercase tracking-wider transition-colors shrink-0"
-            >
-              Pair a board
-            </button>
+            {!isJudge && (
+              <button
+                onClick={() => setIsOnboardingOpen(true)}
+                className="px-2.5 py-1 bg-[#00EC97] hover:bg-[#00FFA3] text-[#08090B] font-semibold rounded text-[10px] uppercase tracking-wider transition-colors shrink-0"
+              >
+                Pair a board
+              </button>
+            )}
           </div>
         )}
 
@@ -423,6 +438,8 @@ export default function DashboardPage() {
                 <ChatStream
                   onBudgetUpdate={refreshState}
                   onApprovalUpdate={refreshState}
+                  pendingApprovalsCount={approvals.length}
+                  onOpenApprovals={() => setIsApprovalOpen(true)}
                 />
               </section>
 
@@ -546,6 +563,10 @@ export default function DashboardPage() {
               onOpenPairing={() => setIsOnboardingOpen(true)}
               account={account}
               registry={fleetRegistry}
+              isJudge={isJudge}
+              onFleetChanged={() => {
+                void refreshState();
+              }}
             />
           )}
 
