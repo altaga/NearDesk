@@ -206,22 +206,22 @@ async def board_capabilities(session: Dict[str, Any] = Depends(require_session))
     return await capabilities.report()
 
 @app.get("/v1/telemetry")
-async def get_telemetry():
+async def get_telemetry(session: Dict[str, Any] = Depends(require_session)):
     """Live CPU, GPU, RAM, temperature, power telemetry."""
     return telemetry_collector.get_metrics()
 
 @app.get("/v1/board/info")
-async def get_board_info():
+async def get_board_info(session: Dict[str, Any] = Depends(require_session)):
     """Hardware platform, Jetson Tegra model, kernel architecture, uptime."""
     return telemetry_collector.get_board_info()
 
 @app.get("/v1/board/health")
-async def get_board_health():
+async def get_board_health(session: Dict[str, Any] = Depends(require_session)):
     """Deep hardware health (multi-core CPU, swap, thermals, power mode)."""
     return telemetry_collector.get_board_health()
 
 @app.get("/v1/board/processes")
-async def get_board_processes(limit: int = 15):
+async def get_board_processes(limit: int = 15, session: Dict[str, Any] = Depends(require_session)):
     """List of active running processes on the edge station."""
     return telemetry_collector.get_processes(limit=limit)
 
@@ -401,7 +401,7 @@ async def browser_preview(session: Dict[str, Any] = Depends(require_session)):
 # Machine: Background Jobs Supervisor Routes
 # -------------------------------------------------------------
 @app.get("/v1/jobs")
-async def list_jobs():
+async def list_jobs(session: Dict[str, Any] = Depends(require_session)):
     """List durable background jobs and system daemons on the board."""
     return {"jobs": jobs_manager.list_jobs()}
 
@@ -526,7 +526,7 @@ async def intent_swap_status(approval_id: str, session: Dict[str, Any] = Depends
     return {**row, "settlement": {"status": live.get("status"), "updated_at": live.get("updatedAt"), "amount_out": details.get("amountOutFormatted"), "destination_tx": [t.get("hash") for t in (details.get("destinationChainTxHashes") or [])]}}
 
 @app.get("/v1/near/account")
-async def get_near_account():
+async def get_near_account(session: Dict[str, Any] = Depends(require_session)):
     """Live on-chain account status (balance, implicit account, funding help)."""
     return await near_onchain.get_account_status()
 
@@ -544,24 +544,24 @@ async def get_fencing(session: Dict[str, Any] = Depends(require_session)):
     return await key_report()
 
 @app.get("/v1/near/audit")
-async def get_audit_trail():
+async def get_audit_trail(session: Dict[str, Any] = Depends(require_session)):
     """Immutable on-chain verifiable audit log of all approved hardware & financial operations."""
     return audit_trail.get_entries()
 
 @app.get("/v1/near/agent/profile")
-async def get_agent_profile():
+async def get_agent_profile(session: Dict[str, Any] = Depends(require_session)):
     """NEAR Agent Registry & DID identity profile."""
     return agent_identity.get_agent_profile()
 
 @app.get("/v1/near/agent/did")
-async def get_agent_did_document():
+async def get_agent_did_document(session: Dict[str, Any] = Depends(require_session)):
     """W3C-compliant DID Document (did:near:<account_id>) for this autonomous agent."""
     for chain in ("ethereum", "solana", "bitcoin"):
         await chain_signatures.derive_address(chain, "1")  # fills the cache with the real derived addresses
     return agent_did.generate_did_document()
 
 @app.get("/v1/near/agent/credential")
-async def get_agent_verifiable_credential():
+async def get_agent_verifiable_credential(session: Dict[str, Any] = Depends(require_session)):
     """W3C-compliant Verifiable Credential signed with node's Ed25519 key."""
     return agent_did.generate_signed_verifiable_credential()
 
@@ -588,7 +588,7 @@ async def resolve_did(req: ResolveDIDRequest, session: Dict[str, Any] = Depends(
     return await agent_did.resolve_did_onchain(req.did_or_account)
 
 @app.get("/v1/near/agent/economy")
-async def get_agent_economy():
+async def get_agent_economy(session: Dict[str, Any] = Depends(require_session)):
     """Earnings, fulfilled tasks, and active services in the NEAR Agent Economy."""
     return agent_economy.get_economy_metrics()
 
@@ -982,7 +982,7 @@ async def get_fleet_registry(session: Dict[str, Any] = Depends(require_session))
     }
 
 @app.get("/v1/agent/remote_nodes")
-async def list_remote_nodes():
+async def list_remote_nodes(session: Dict[str, Any] = Depends(require_session)):
     """List active live WebSocket connected Jetson boards."""
     return board_ws_manager.get_connected_boards()
 
@@ -1000,10 +1000,8 @@ class AuthVerifyRequest(BaseModel):
     public_key: str
     signature: str
     nonce: str
-    network: Optional[str] = "testnet"
-    # NEP-413 material. When present, the signature is checked against
-    # sha256(message) || nonce || recipient first (what NEAR wallets produce);
-    # a raw Ed25519 signature over the message is still accepted.
+    network: Optional[str] = None  # ignored: board uses its own NEAR_NETWORK
+    # NEP-413 material required. Strict NEP-413 only — no raw-signature fallback.
     sign_nonce: Optional[str] = None
     recipient: Optional[str] = None
 
@@ -1015,12 +1013,14 @@ async def create_auth_challenge(req: AuthChallengeRequest):
 @app.post("/v1/auth/verify")
 async def verify_auth_signature(req: AuthVerifyRequest):
     """Verify NEAR Ed25519 signature against on-chain public keys."""
+    # Network is the board's own binding, never a client-chosen RPC target.
+    from app.config import settings as _settings
     res = await near_auth_manager.verify_signature(
         account_id=req.account_id,
         public_key=req.public_key,
         signature=req.signature,
         nonce=req.nonce,
-        network=req.network or "testnet",
+        network=_settings.NEAR_NETWORK,
         sign_nonce=req.sign_nonce,
         recipient=req.recipient
     )
@@ -1043,11 +1043,11 @@ async def get_ice_servers():
     }
 
 @app.post("/v1/webrtc/offer")
-async def handle_webrtc_offer(req: WebRTCOfferRequest):
-    """Establish direct P2P WebRTC DataChannel session bypassing cloud relays."""
+async def handle_webrtc_offer(req: WebRTCOfferRequest, session: Dict[str, Any] = Depends(require_session)):
+    """Establish direct P2P WebRTC DataChannel session (optional LAN accel)."""
     return await webrtc_manager.handle_offer(
         sdp=req.sdp,
         sdp_type=req.type,
-        near_account=req.near_account
+        near_account=session.get("sub") or req.near_account
     )
 

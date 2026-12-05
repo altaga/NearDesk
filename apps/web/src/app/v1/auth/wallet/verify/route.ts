@@ -202,8 +202,36 @@ export async function POST(req: Request) {
     );
   }
 
-  // 2. Single use
-  if (!consumeNonce(nonce)) {
+  // 2. Single use — shared D1 via the cloud Worker so Vercel instances agree.
+  // Fall back to the in-process map only when the cloud is unreachable (fail soft
+  // on availability, not on security of the HMAC-tagged challenge itself).
+  let nonceTaken = false;
+  const cloudBase = (process.env.DESK_CLOUD_URL || "").trim().replace(/\/$/, "");
+  const service = (process.env.DESK_AUTH_SECRET || "").trim();
+  if (cloudBase && service.length >= 16) {
+    try {
+      const res = await fetch(`${cloudBase}/v1/auth/nonce/consume`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-desk-service": service,
+        },
+        body: JSON.stringify({ nonce }),
+        cache: "no-store",
+        signal: AbortSignal.timeout(5000),
+      });
+      if (res.status === 409) {
+        return NextResponse.json(
+          { detail: "Challenge already used. Request a fresh one and try again." },
+          { status: 401 }
+        );
+      }
+      if (res.ok) nonceTaken = true;
+    } catch {
+      /* fall through to local map */
+    }
+  }
+  if (!nonceTaken && !consumeNonce(nonce)) {
     return NextResponse.json(
       { detail: "Challenge already used. Request a fresh one and try again." },
       { status: 401 }

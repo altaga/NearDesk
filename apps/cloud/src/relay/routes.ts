@@ -88,20 +88,8 @@ export function relayRoutes(router: Router<Env>): void {
 
   /** Whether an account owns a paired board. Server-to-server only (desk verify BFF). */
   router.get("/v1/ownership/:account", async (req, env, _ctx, { account }) => {
-    const secret = (env.DESK_AUTH_SECRET || "").trim();
-    const presented = (req.headers.get("x-desk-service") || "").trim();
-    if (!secret || secret.length < 16 || !presented) {
-      throw new HttpError(401, "unauthorized", "Service credential required.");
-    }
-    // Hash both sides so length differences cannot oracle the secret byte length.
-    const enc = new TextEncoder();
-    const [a, b] = await Promise.all([
-      crypto.subtle.digest("SHA-256", enc.encode(`neardesk-svc|${secret}`)),
-      crypto.subtle.digest("SHA-256", enc.encode(`neardesk-svc|${presented}`)),
-    ]);
-    if (!crypto.subtle.timingSafeEqual(new Uint8Array(a), new Uint8Array(b))) {
-      throw new HttpError(401, "unauthorized", "Service credential required.");
-    }
+    const { requireServiceSecret } = await import("../auth/nonce");
+    await requireServiceSecret(req, env);
     return json({ is_owner: await isOwnerAccount(env, account.toLowerCase()) });
   });
 
