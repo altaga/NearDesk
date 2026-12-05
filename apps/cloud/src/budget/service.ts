@@ -194,31 +194,41 @@ export async function reserve(env: Env, accountId: string, isOwner: boolean, nee
 
   await env.DB.prepare("INSERT OR IGNORE INTO account_credits (account_id, updated_at) VALUES (?1, ?2)").bind(account, nowSec()).run();
 
-  if (isOwner) {
-    // The owner is bounded by the ceiling only. Still counted on their own row.
-    await env.DB.prepare("UPDATE account_credits SET reserved_u = reserved_u + ?2 WHERE account_id = ?1").bind(account, needU).run();
-    return;
-  }
+  try {
+    if (isOwner) {
+      // The owner is bounded by the ceiling only. Still counted on their own row.
+      await env.DB.prepare("UPDATE account_credits SET reserved_u = reserved_u + ?2 WHERE account_id = ?1").bind(account, needU).run();
+      return;
+    }
 
-  const res = await env.DB.prepare(
-    "UPDATE account_credits SET reserved_u = reserved_u + ?2 WHERE account_id = ?1 AND allocated_u - spent_u - reserved_u >= ?2"
-  )
-    .bind(account, needU)
-    .run();
-  if (res.meta.changes === 1) return;
+    const res = await env.DB.prepare(
+      "UPDATE account_credits SET reserved_u = reserved_u + ?2 WHERE account_id = ?1 AND allocated_u - spent_u - reserved_u >= ?2"
+    )
+      .bind(account, needU)
+      .run();
+    if (res.meta.changes === 1) return;
 
-  await env.DB.prepare("UPDATE desk_totals SET reserved_u = reserved_u - ?1 WHERE id = 1").bind(needU).run();
-  const row = await env.DB.prepare("SELECT * FROM account_credits WHERE account_id = ?1").bind(account).first<Row>();
-  if (!row || row.allocated_u <= 0) {
-    throw new HttpError(402, "NO_ACCOUNT_BUDGET", `${account} has no AI budget. Ask the board owner to allocate credits to it.`);
+    await env.DB.prepare("UPDATE desk_totals SET reserved_u = reserved_u - ?1 WHERE id = 1").bind(needU).run();
+    const row = await env.DB.prepare("SELECT * FROM account_credits WHERE account_id = ?1").bind(account).first<Row>();
+    if (!row || row.allocated_u <= 0) {
+      throw new HttpError(402, "NO_ACCOUNT_BUDGET", `${account} has no AI budget. Ask the board owner to allocate credits to it.`);
+    }
+    const left = Math.max(0, row.allocated_u - row.spent_u - row.reserved_u);
+    throw new HttpError(
+      402,
+      "ACCOUNT_BUDGET_EXHAUSTED",
+      `${account} has $${fromMicro(left).toFixed(4)} of AI budget left, and this call can cost up to $${fromMicro(needU).toFixed(4)}. ` +
+        `Pick a lighter tier or ask the board owner for more credits.`
+    );
+  } catch (err) {
+    // Desk reservation succeeded; if the account step throws for any reason other
+    // than a deliberate 402 we already released above, put the desk hold back.
+    if (err instanceof HttpError && (err.code === "NO_ACCOUNT_BUDGET" || err.code === "ACCOUNT_BUDGET_EXHAUSTED")) {
+      throw err;
+    }
+    await env.DB.prepare("UPDATE desk_totals SET reserved_u = MAX(0, reserved_u - ?1) WHERE id = 1").bind(needU).run();
+    throw err;
   }
-  const left = Math.max(0, row.allocated_u - row.spent_u - row.reserved_u);
-  throw new HttpError(
-    402,
-    "ACCOUNT_BUDGET_EXHAUSTED",
-    `${account} has $${fromMicro(left).toFixed(4)} of AI budget left, and this call can cost up to $${fromMicro(needU).toFixed(4)}. ` +
-      `Pick a lighter tier or ask the board owner for more credits.`
-  );
 }
 
 /** The call failed upstream: give the reservation back. */
