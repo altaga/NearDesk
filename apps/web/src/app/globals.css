@@ -50,8 +50,27 @@ body {
   background: #323A4A;
 }
 
-/* Engineered focus outlines */
+/* WCAG 2.4.13: focus-visible ≥2px with ≥3:1 contrast against dark surfaces */
 *:focus-visible {
-  outline: 1px solid rgba(0, 236, 151, 0.6);
-  outline-offset: 1px;
+  outline: 2px solid #00EC97;
+  outline-offset: 2px;
+}
+
+/* Prefer tabular figures for telemetry, balances, and monospace stats */
+.tabular-nums,
+[data-numeric],
+.font-mono {
+  font-variant-numeric: tabular-nums;
+}
+
+/* CWV: do not animate layout; honor reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

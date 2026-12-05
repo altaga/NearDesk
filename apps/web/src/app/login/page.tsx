@@ -169,7 +169,7 @@ export default function LoginPage() {
             <button
               onClick={handleConnectMeteor}
               disabled={isLoading}
-              className="w-full py-3 px-4 bg-[#00EC97] hover:bg-[#00D687] text-[#08090C] font-semibold text-sm rounded-lg transition-all flex items-center justify-center gap-2 shadow-lg shadow-[#00EC97]/10 disabled:opacity-50 cursor-pointer"
+              className="w-full min-h-11 py-3 px-4 bg-[#00EC97] hover:bg-[#00D687] text-[#08090C] font-semibold text-sm rounded-lg transition-colors flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
             >
               {isLoading ? (
                 <Loader2 className="w-4 h-4 animate-spin" />

@@ -43,10 +43,10 @@ export const ApprovalModal: React.FC<ApprovalModalProps> = ({
             <ShieldAlert className="w-4 h-4 text-amber-400" />
             <div>
               <h3 id="approval-modal-title" className="text-xs font-semibold text-[#EDEDEF]">
-                Human-in-the-Loop Verification Queue
+                Approval Gate
               </h3>
               <p className="text-[11px] text-[#7E8492]">
-                Critical edge operations requiring physical operator confirmation.
+                Review the evidence below. Approve and reject take the same effort—do not rubber-stamp.
               </p>
             </div>
           </div>
@@ -89,7 +89,7 @@ export const ApprovalModal: React.FC<ApprovalModalProps> = ({
                   {req.description}
                 </p>
 
-                {/* Payload Preview */}
+                <p className="text-[10px] uppercase tracking-wider text-[#555C6E]">Evidence (source payload)</p>
                 <div className="bg-[#0E1015] border border-[#16181F] rounded p-2 text-[10px] font-mono text-[#7E8492] overflow-x-auto max-h-64">
                   {req.action_type === "file_patch" && typeof req.payload?.diff === "string" ? (
                     <pre data-testid="patch-diff" className="whitespace-pre-wrap">
@@ -115,19 +115,19 @@ export const ApprovalModal: React.FC<ApprovalModalProps> = ({
                   )}
                 </div>
 
-                {/* Actions */}
-                <div className="flex items-center justify-end gap-2 pt-1 border-t border-[#16181F]">
+                {/* Equal-friction HITL actions (EU AI Act Art. 14 pattern) */}
+                <div className="grid grid-cols-2 gap-2 pt-1 border-t border-[#16181F]">
                   <button
                     onClick={() => handleResolve(req.id, false)}
-                    className="flex items-center gap-1.5 px-3 py-1.5 text-[11px] text-red-400 bg-[#1A0F11] border border-red-500/20 rounded hover:bg-[#251215] transition-colors"
+                    className="flex items-center justify-center gap-1.5 min-h-11 px-3 py-2 text-[11px] font-semibold text-red-300 bg-[#1A0F11] border border-red-500/30 rounded hover:bg-[#251215] transition-colors"
                   >
                     <X className="w-3.5 h-3.5" /> Reject
                   </button>
                   <button
                     onClick={() => handleResolve(req.id, true)}
-                    className="flex items-center gap-1.5 px-3.5 py-1.5 text-[11px] font-semibold text-[#08090B] bg-[#00EC97] hover:bg-[#00FFA3] rounded transition-colors"
+                    className="flex items-center justify-center gap-1.5 min-h-11 px-3 py-2 text-[11px] font-semibold text-[#08090B] bg-[#00EC97] hover:bg-[#00FFA3] rounded transition-colors"
                   >
-                    <Check className="w-3.5 h-3.5" /> Authorize & Execute
+                    <Check className="w-3.5 h-3.5" /> Approve
                   </button>
                 </div>
               </div>

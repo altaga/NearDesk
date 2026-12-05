@@ -126,7 +126,7 @@ export default function PresentationPage() {
           {walletSession?.connected ? (
             <Link
               href="/dashboard"
-              className="px-5 py-2.5 bg-[#00EC97] hover:bg-[#00D687] text-[#08090C] font-semibold text-sm rounded transition-all flex items-center gap-2 shadow-lg shadow-[#00EC97]/10"
+              className="px-5 py-2.5 bg-[#00EC97] hover:bg-[#00D687] text-[#08090C] font-semibold text-sm rounded transition-colors flex items-center gap-2"
             >
               <span>Open Operator Dashboard</span>
               <ArrowRight className="w-4 h-4" />
@@ -134,7 +134,7 @@ export default function PresentationPage() {
           ) : (
             <Link
               href="/login"
-              className="px-5 py-2.5 bg-[#00EC97] hover:bg-[#00D687] text-[#08090C] font-semibold text-sm rounded transition-all flex items-center gap-2 shadow-lg shadow-[#00EC97]/10"
+              className="px-5 py-2.5 bg-[#00EC97] hover:bg-[#00D687] text-[#08090C] font-semibold text-sm rounded transition-colors flex items-center gap-2 min-h-11"
             >
               <Lock className="w-4 h-4" />
               <span>Sign in & Enter Desk</span>
