@@ -16,6 +16,11 @@ def resolve_path(relative_path: str = ".") -> Path:
     raw = str(relative_path)
     if "\x00" in raw:
         raise PathEscapeError("Path contains a null byte.")
+    # Callers must pass workspace-relative paths. Absolute inputs used to be
+    # stripped of their leading slash and re-rooted under DESK_ROOT (still
+    # "inside"), which hid escapes like /tmp/evil on Linux.
+    if Path(raw).is_absolute() or (len(raw) >= 2 and raw[1] == ":"):
+        raise PathEscapeError("Absolute paths are not allowed.")
     cleaned = raw.strip().lstrip("/\\")
     if not cleaned or cleaned == ".":
         return DESK_ROOT.resolve()

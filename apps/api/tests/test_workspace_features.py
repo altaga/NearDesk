@@ -68,8 +68,13 @@ def test_file_operations_stay_inside_the_workspace():
     assert files.delete_path("a")["ok"] and not (files.DESK_ROOT / "a").exists()
     sibling = files.DESK_ROOT.parent / (files.DESK_ROOT.name + "-evil")
     try:
-        files.resolve_path(str(sibling))
+        files.resolve_path(str(sibling))  # absolute → always refused
         assert False, "escape path must raise PathEscapeError"
+    except files.PathEscapeError:
+        pass
+    try:
+        files.resolve_path("../../etc/passwd")
+        assert False, "relative escape must raise PathEscapeError"
     except files.PathEscapeError:
         pass
     assert not files.write_file("../escape-write.txt", "x")["ok"]
