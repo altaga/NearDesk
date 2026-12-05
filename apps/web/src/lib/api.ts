@@ -29,41 +29,32 @@ import {
   VaultSecret,
   BrainItem,
 } from "./types";
-import { applyRefreshedSession, getStoredWalletSession } from "./wallet";
+import { applyRefreshedSession, getMemorySessionToken, getStoredWalletSession } from "./wallet";
 import { APPROVAL_RESULT_EVENT } from "./approvalResult";
 
 const API_BASE = typeof window !== "undefined" ? "/v1" : (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/v1");
 
 /**
- * The operator session token issued by the server after it verified the
- * wallet signature. It is the only thing that authorizes a privileged call:
- * the board/device state never plays that role.
+ * Auth for same-origin desk calls is the HttpOnly cookie. This returns the
+ * in-memory token only for rare cross-origin local setup (board IP) calls.
+ * It is never read from localStorage.
  */
 export function getSessionToken(): string | null {
   if (typeof window === "undefined") return null;
-  try {
-    const raw = localStorage.getItem("neardesk_wallet_session");
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    return parsed?.connected && parsed?.token ? parsed.token : null;
-  } catch {
-    return null;
-  }
+  return getMemorySessionToken();
 }
 
 /**
- * fetch() with the signed operator session attached.
- *
- * The Next.js proxy at /v1/[...path] forwards every header, so the Bearer
- * token reaches the API untouched.
+ * Same-origin fetch that relies on the HttpOnly session cookie.
+ * Mutating calls send X-NearDesk-Requested-With as a CSRF companion to SameSite=Strict.
  */
 export async function authedFetch(input: string, init: RequestInit = {}): Promise<Response> {
   const headers = new Headers(init.headers);
-  const token = getSessionToken();
-  if (token && !headers.has("Authorization")) {
-    headers.set("Authorization", `Bearer ${token}`);
+  const method = (init.method || "GET").toUpperCase();
+  if (method !== "GET" && method !== "HEAD" && !headers.has("X-NearDesk-Requested-With")) {
+    headers.set("X-NearDesk-Requested-With", "desk");
   }
-  return fetch(input, { ...init, headers });
+  return fetch(input, { ...init, headers, credentials: "same-origin" });
 }
 
 export type SessionCheck =
@@ -549,8 +540,8 @@ export async function pairBoardToCloud(
       if (!claim.ok) {
         return { ok: false, error: claimed?.detail || claimed?.error?.message || "The cloud rejected the pairing code." };
       }
-      // The account now owns a board: use the session that says so.
-      if (claimed.token) applyRefreshedSession(claimed.token, "operator_owner");
+      // The account now owns a board: rotate the HttpOnly cookie to the owner session.
+      if (claimed.token) await applyRefreshedSession(claimed.token, "operator_owner");
     }
 
     onProgress("Waiting for the board to connect to the cloud...");

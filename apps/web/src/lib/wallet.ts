@@ -14,7 +14,8 @@ export interface WalletSession {
   balance_near: number;
   public_key: string;
   signature: string;
-  token: string;
+  /** @deprecated Never persist. Auth lives in the HttpOnly `__Host-nd_session` cookie. */
+  token?: string;
   role: "operator_owner" | "guest_fenced" | "judge_readonly";
   fencing_mode: string;
   verified_at: number;
@@ -23,6 +24,17 @@ export interface WalletSession {
 
 const STORAGE_KEY = "neardesk_wallet_session";
 const METEOR_KEYSTORE_PREFIX = "_meteor_wallet";
+
+/** In-tab memory only — for cross-origin local board setup. Never persisted. */
+let memorySessionToken: string | null = null;
+
+export function setMemorySessionToken(token: string | null): void {
+  memorySessionToken = token && token.trim() ? token.trim() : null;
+}
+
+export function getMemorySessionToken(): string | null {
+  return memorySessionToken;
+}
 
 /**
  * How long to wait for the wallet extension to answer a sign-in request.
@@ -52,7 +64,11 @@ async function postJsonWithRetry(
     try {
       const res = await fetch(url, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        headers: {
+          "Content-Type": "application/json",
+          "X-NearDesk-Requested-With": "desk",
+        },
         body: JSON.stringify(body),
       });
       if (!TRANSIENT_STATUSES.includes(res.status)) return res;
@@ -113,6 +129,12 @@ export function getStoredWalletSession(): WalletSession | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (parsed && parsed.account_id && parsed.connected) {
+      // Migrate away from any legacy persisted token.
+      if (parsed.token) {
+        const { token, ...rest } = parsed;
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(rest));
+        return rest;
+      }
       return parsed;
     }
     return null;
@@ -124,41 +146,66 @@ export function getStoredWalletSession(): WalletSession | null {
 /**
  * Swap in the session the cloud re-issued after pairing a board: the account
  * now owns one, so the session must say so (the board and the cloud trust the
- * signed claim, not the browser).
+ * signed claim, not the browser). The new token is posted to the BFF so it
+ * lands in the HttpOnly cookie—never in localStorage.
  */
-export function applyRefreshedSession(token: string, role: "operator_owner" | "guest_fenced"): void {
+export async function applyRefreshedSession(token: string, role: "operator_owner" | "guest_fenced"): Promise<void> {
   const current = getStoredWalletSession();
   if (!current) return;
-  saveWalletSession({ ...current, token, role });
+  setMemorySessionToken(token);
+  try {
+    await fetch("/v1/auth/wallet/session", {
+      method: "PUT",
+      credentials: "same-origin",
+      headers: {
+        "Content-Type": "application/json",
+        "X-NearDesk-Requested-With": "desk",
+      },
+      body: JSON.stringify({ token }),
+    });
+  } catch {
+    /* cookie rotate failed; UI metadata still updates */
+  }
+  saveWalletSession({ ...current, role });
 }
 
 export function saveWalletSession(session: WalletSession): void {
   if (typeof window === "undefined") return;
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(session));
+  // Strip any auth token before persistence (RFC 10017).
+  const { token: _drop, ...safe } = session;
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(safe));
   window.dispatchEvent(new Event("neardesk_wallet_change"));
 }
 
 /**
  * Wipes every trace of the operator session from the browser:
- * - the NearDesk wallet session record (localStorage)
- * - the Meteor Wallet key store entries (localStorage, prefixed)
- * - any transient sessionStorage state
- * - the active WebRTC P2P data channel to the edge node
- *
- * The connected wallet IS the session: nothing about the operator survives a
- * disconnect, so a later visit starts from a clean slate.
+ * - HttpOnly session cookie (via BFF DELETE)
+ * - NearDesk UI session metadata (localStorage)
+ * - Meteor Wallet key store entries (localStorage, prefixed)
+ * - transient sessionStorage state
+ * - active WebRTC P2P data channel
  */
 export function clearWalletSession(): void {
   if (typeof window === "undefined") return;
 
-  // 1. NearDesk session record
+  setMemorySessionToken(null);
+
+  try {
+    void fetch("/v1/auth/wallet/session", {
+      method: "DELETE",
+      credentials: "same-origin",
+      headers: { "X-NearDesk-Requested-With": "desk" },
+    });
+  } catch {
+    /* ignore */
+  }
+
   try {
     localStorage.removeItem(STORAGE_KEY);
   } catch {
     /* storage unavailable (private mode / disabled) */
   }
 
-  // 2. Meteor Wallet key store leftovers
   try {
     const staleKeys = Object.keys(localStorage).filter((k) =>
       k.startsWith(METEOR_KEYSTORE_PREFIX)
@@ -168,14 +215,12 @@ export function clearWalletSession(): void {
     /* ignore */
   }
 
-  // 3. Transient session state
   try {
     sessionStorage.clear();
   } catch {
     /* ignore */
   }
 
-  // 4. Close the direct P2P channel to the board
   try {
     p2pClient.disconnect();
   } catch {
@@ -678,13 +723,14 @@ export async function authenticateWithMeteor(
     balance_near,
     public_key: authData.public_key || publicKey,
     signature,
-    token: authData.token,
     role: authData.role === "operator_owner" ? "operator_owner" : "guest_fenced",
     fencing_mode: authData.fencing_mode || "on_chain_ed25519",
     verified_at: verifiedAt,
     connected_at: Date.now(),
   };
 
+  if (typeof authData.token === "string") setMemorySessionToken(authData.token);
+  // verify Set-Cookie already installed the HttpOnly session; persist UI metadata only.
   saveWalletSession(session);
   return session;
 }

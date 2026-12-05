@@ -1,4 +1,5 @@
 import { issueSessionToken } from "../../lib/server/session";
+import { SESSION_COOKIE, SESSION_COOKIE_MAX_AGE } from "../../lib/server/sessionCookie";
 
 export const dynamic = "force-dynamic";
 
@@ -17,6 +18,9 @@ export const dynamic = "force-dynamic";
  *  - its AI spend comes out of whatever credit the owner allocated to JUDGE_ACCOUNT, which starts at 0.
  *
  * Off unless JUDGING_ENABLED=1 on the deployment.
+ *
+ * RFC 10017: the signed token is set as an HttpOnly cookie. localStorage only
+ * keeps non-secret UI metadata so the desk can hydrate account_id / role.
  */
 
 /** 64 hex characters (sha256 of "neardesk.judging.v1"): a valid implicit account id with no key behind it. */
@@ -53,7 +57,7 @@ export async function GET() {
   }
 
   const now = Date.now();
-  const session = {
+  const uiSession = {
     connected: true,
     account_id: JUDGE_ACCOUNT,
     network,
@@ -61,15 +65,21 @@ export async function GET() {
     balance_near: 0,
     public_key: "",
     signature: "",
-    token,
     role: "judge_readonly",
     fencing_mode: "read_only",
     verified_at: now,
     connected_at: now,
   };
 
-  // The desk keeps its session in the browser, so the page stores it and moves on to the desk.
-  const script = `try{localStorage.setItem(${JSON.stringify(STORAGE_KEY)},${JSON.stringify(JSON.stringify(session))});}catch(e){document.body.textContent="This browser blocks storage, so the desk cannot keep the session.";throw e}location.replace("/dashboard");`;
+  const script = `try{localStorage.setItem(${JSON.stringify(STORAGE_KEY)},${JSON.stringify(JSON.stringify(uiSession))});}catch(e){document.body.textContent="This browser blocks storage, so the desk cannot keep UI session metadata.";throw e}location.replace("/dashboard");`;
   const html = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Opening NearDesk</title></head><body style="background:#08090B;color:#8b95a5;font:14px ui-monospace,Menlo,Consolas,monospace;padding:24px">Opening the evaluator desk…<script>${script}</script></body></html>`;
-  return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+
+  const cookie = `${SESSION_COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${Math.min(SESSION_COOKIE_MAX_AGE, JUDGE_TTL_SECONDS)}`;
+  return new Response(html, {
+    headers: {
+      "content-type": "text/html; charset=utf-8",
+      "cache-control": "no-store",
+      "set-cookie": cookie,
+    },
+  });
 }

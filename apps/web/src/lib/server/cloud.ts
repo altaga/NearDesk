@@ -6,6 +6,7 @@
  * Worker verifies it and decides.
  */
 import { NextResponse } from "next/server";
+import { bearerFromRequest } from "./sessionCookie";
 
 const cloudBase = (): string => (process.env.DESK_CLOUD_URL || "").trim().replace(/\/$/, "");
 
@@ -19,8 +20,8 @@ export async function proxyToCloud(req: Request, path: string): Promise<NextResp
   }
 
   const headers = new Headers();
-  const auth = req.headers.get("authorization");
-  if (auth) headers.set("authorization", auth);
+  const token = bearerFromRequest(req);
+  if (token) headers.set("authorization", `Bearer ${token}`);
   const type = req.headers.get("content-type");
   if (type) headers.set("content-type", type);
 

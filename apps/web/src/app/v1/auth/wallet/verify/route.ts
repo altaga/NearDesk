@@ -13,6 +13,7 @@ import {
   base64ToBytes,
   verifyNearSignature,
 } from "../../../../../lib/nep413";
+import { setSessionCookie } from "../../../../../lib/server/sessionCookie";
 
 export const dynamic = "force-dynamic";
 
@@ -293,7 +294,10 @@ export async function POST(req: Request) {
     network,
   });
 
-  return NextResponse.json({
+  // HttpOnly cookie is the durable session (RFC 10017). A one-shot `token` in
+  // the body exists only so the browser can authorize rare cross-origin local
+  // setup calls to a board IP; it must never be written to localStorage.
+  const res = NextResponse.json({
     verified: true,
     account_id: accountId,
     public_key: publicKey,
@@ -306,4 +310,6 @@ export async function POST(req: Request) {
     signature_mode: signatureCheck.mode,
     fencing_mode: isOwner ? "Fenced Root Execution" : "Sandboxed Guest",
   });
+  setSessionCookie(res, token);
+  return res;
 }

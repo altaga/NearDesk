@@ -69,12 +69,8 @@ class WebRTCP2PClient {
 
     this.setState("connecting");
 
-    // Lazy import avoids a wallet↔webrtc cycle. Session still lives in JS storage
-    // today; migrating to HttpOnly BFF cookies is tracked separately (RFC 10017).
-    const { getStoredWalletSession } = await import("./wallet");
-    const session = getStoredWalletSession();
-    const sessionToken =
-      session?.connected && session?.token ? session.token : null;
+    // Signaling goes same-origin through /v1/*; the HttpOnly cookie authenticates.
+    // No Bearer from localStorage (RFC 10017).
 
     try {
       // 1. Fetch public STUN servers for NAT Traversal
@@ -146,9 +142,10 @@ class WebRTCP2PClient {
       // 4. Send initial SDP Offer to Jetson signaling endpoint
       const res = await fetch("/v1/webrtc/offer", {
         method: "POST",
+        credentials: "same-origin",
         headers: {
           "Content-Type": "application/json",
-          ...(sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {}),
+          "X-NearDesk-Requested-With": "desk",
         },
         body: JSON.stringify({
           sdp: sdpToSend,

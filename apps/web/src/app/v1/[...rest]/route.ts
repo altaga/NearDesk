@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { bearerFromRequest } from "../../../lib/server/sessionCookie";
 
 export const dynamic = "force-dynamic";
 // An LLM turn through the board can take a while: leave room for it.
@@ -13,9 +14,8 @@ export const maxDuration = 60;
  */
 const cloudBase = (): string => (process.env.DESK_CLOUD_URL || "").trim().replace(/\/$/, "");
 
-// Headers worth forwarding. The operator's signed session (authorization) is
-// checked by the cloud for who may reach the board, and again by the board.
-const FORWARD = ["authorization", "content-type", "accept", "x-desk-device"];
+// Headers worth forwarding (auth comes from Bearer or the HttpOnly session cookie).
+const FORWARD = ["content-type", "accept", "x-desk-device"];
 
 async function handle(req: NextRequest, { params }: { params: { rest: string[] } }) {
   // The catch-all is NOT called "path": on Vercel a query key named like a dynamic segment (?path=) is replaced by
@@ -41,6 +41,8 @@ async function handle(req: NextRequest, { params }: { params: { rest: string[] }
     const value = req.headers.get(name);
     if (value) headers.set(name, value);
   }
+  const token = bearerFromRequest(req);
+  if (token) headers.set("authorization", `Bearer ${token}`);
 
   const hasBody = req.method !== "GET" && req.method !== "HEAD";
   try {

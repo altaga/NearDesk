@@ -1,22 +1,23 @@
 import { NextResponse } from "next/server";
 import { verifySessionToken } from "../../../../../lib/server/session";
+import {
+  bearerFromRequest,
+  clearSessionCookie,
+  setSessionCookie,
+  SESSION_COOKIE_MAX_AGE,
+} from "../../../../../lib/server/sessionCookie";
 
 export const dynamic = "force-dynamic";
 
 /**
  * GET /v1/auth/wallet/session
  *
- * Tells the browser whether the stored session is still a valid operator
- * session.
- *
- * It runs in the desk web app, not in the board API, so the answer does not
- * depend on the relay to the edge node: an unreachable board must not look
- * like an expired session (and an expired session must not look like an
- * unreachable board).
+ * Tells the browser whether the HttpOnly session cookie (or Bearer) is still
+ * a valid operator session. Runs in the desk BFF so a dead board relay does
+ * not look like an expired login.
  */
 export async function GET(req: Request) {
-  const header = req.headers.get("authorization") || "";
-  const token = header.startsWith("Bearer ") ? header.slice(7).trim() : "";
+  const token = bearerFromRequest(req);
 
   if (!token) {
     return NextResponse.json(
@@ -27,10 +28,12 @@ export async function GET(req: Request) {
 
   const payload = verifySessionToken(token);
   if (!payload) {
-    return NextResponse.json(
+    const res = NextResponse.json(
       { detail: "Invalid or expired operator session." },
       { status: 401 }
     );
+    clearSessionCookie(res);
+    return res;
   }
 
   return NextResponse.json({
@@ -42,4 +45,46 @@ export async function GET(req: Request) {
     network: payload.network,
     expires_at: payload.exp,
   });
+}
+
+/**
+ * PUT /v1/auth/wallet/session
+ *
+ * After pairing, the cloud re-issues a session that claims ownership. The
+ * browser must not keep that token in JS storage: it posts it here once so
+ * the BFF can rotate the HttpOnly cookie.
+ */
+export async function PUT(req: Request) {
+  let body: { token?: string };
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ detail: "Invalid JSON." }, { status: 400 });
+  }
+  const token = typeof body.token === "string" ? body.token.trim() : "";
+  if (!token) {
+    return NextResponse.json({ detail: "token is required." }, { status: 422 });
+  }
+  const payload = verifySessionToken(token);
+  if (!payload) {
+    return NextResponse.json({ detail: "Invalid or expired operator session." }, { status: 401 });
+  }
+  const res = NextResponse.json({
+    ok: true,
+    account_id: payload.sub,
+    role: payload.role,
+    is_owner: payload.is_owner,
+  });
+  const ttl = payload.exp ? Math.max(60, payload.exp - Math.floor(Date.now() / 1000)) : SESSION_COOKIE_MAX_AGE;
+  setSessionCookie(res, token, Math.min(ttl, SESSION_COOKIE_MAX_AGE));
+  return res;
+}
+
+/**
+ * DELETE /v1/auth/wallet/session — clear the HttpOnly session cookie (sign-out).
+ */
+export async function DELETE() {
+  const res = NextResponse.json({ ok: true });
+  clearSessionCookie(res);
+  return res;
 }

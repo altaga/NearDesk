@@ -46,7 +46,7 @@ Operator browser ──► Desk (Vercel)
 
 ## Gaps (honest)
 
-- Operator session still uses browser JS storage; HttpOnly `__Host-` BFF cookies are the next hardening step (RFC 10017).
+- Same-origin desk traffic uses HttpOnly `__Host-nd_session`. A short-lived in-memory token still exists only for rare cross-origin local board setup calls; it is never written to localStorage.
 - Do not treat optional LAN WebRTC as the product path—it is an accel only.
 
 ## Built with
