@@ -4,7 +4,8 @@ from app.config import settings
 
 logger = logging.getLogger("neardesk.router")
 
-# Keywords that can be fulfilled immediately by local tools or deterministic handlers (Bilingual EN/ES)
+# Keywords fulfilled by local tools / deterministic handlers.
+# Includes Spanish aliases so operators can phrase the same intents in ES.
 LOCAL_INTENTS = [
     # Hardware & Telemetry
     "metrics", "cpu", "gpu", "ram", "memory", "temperature", "temp", "status", "hardware",

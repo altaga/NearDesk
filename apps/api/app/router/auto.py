@@ -11,6 +11,7 @@ from typing import Tuple
 
 from app.near_ai import local as local_llm
 
+# Pattern matchers for tier picking. English is canonical; Spanish aliases stay so ES operator prompts still route.
 _CODE = re.compile(r"```|\b(def |class |function |import |traceback|stack ?trace|exception|segfault|refactor|debug|bug|compile|regex|sql|algorithm|c\+\+|python|typescript|rust)\b", re.I)
 _LONG_JOB = re.compile(r"\b(research|investiga|investigate|plan (a|the|an)|architecture|arquitectura|step by step|paso a paso|end[- ]to[- ]end|build me|crea un proyecto|migrate|audit)\b", re.I)
 _ACTION = re.compile(r"\b(run|execute|ejecuta|corre|list|lista|open|abre|search|busca|read|lee|write|escribe|create|crea|install|instala|deploy|start|inicia|stop|detén|delete|borra|swap|quote|derive|sign|convert|convierte|send|envia|envía|transfer|exchange|bridge|wrap|cambia|manda|mándalo|mandalo|pay|paga)\b", re.I)

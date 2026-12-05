@@ -68,7 +68,7 @@ class WebRTCP2PManager:
                         # the reasoning still happens in the NEAR AI cloud.
                         channel.send(json.dumps({
                             "type": "chat_chunk",
-                            "chunk": f"[{identity.board_id()} P2P]: Peticion recibida por el canal P2P de {near_account or 'operador'}: {prompt}"
+                            "chunk": f"[{identity.board_id()} P2P]: Request received on the P2P channel from {near_account or 'operator'}: {prompt}"
                         }))
                         channel.send(json.dumps({"type": "chat_done"}))
 
