@@ -378,11 +378,26 @@ export async function fetchFleetRegistry(): Promise<FleetRegistry | null> {
       const devs = await authedFetch("/v1/cloud/devices", { cache: "no-store", signal: AbortSignal.timeout(8000) });
       if (devs.ok) {
         const list: CloudDevice[] = (await devs.json()).devices || [];
+        const deviceMatchesBoard = (d: CloudDevice, b: { board_id: string }) => {
+          const bid = (b.board_id || "").trim().toLowerCase();
+          if (!bid) return false;
+          const candidates = [d.board_id, d.name, d.id, d.hostname]
+            .filter(Boolean)
+            .map((x) => String(x).trim().toLowerCase());
+          return candidates.includes(bid);
+        };
         if (registry.boards.length > 0) {
           registry.boards = registry.boards.map((b) => ({
             ...b,
-            connected: list.some((d) => d.board_id === b.board_id && d.online),
+            connected: list.some((d) => d.online && deviceMatchesBoard(d, b)),
           }));
+          // Single paired cloud device online but chain label differs: still RELAY UP.
+          const online = list.filter((d) => d.online);
+          if (online.length === 1 && !registry.boards.some((b) => b.connected)) {
+            registry.boards = registry.boards.map((b, i) =>
+              i === 0 ? { ...b, connected: true } : b
+            );
+          }
         } else if (list.length > 0) {
           registry.boards = list.map((d) => ({
             board_id: d.board_id || d.name || d.id,

@@ -10,6 +10,7 @@ import {
   createChatSession,
   fetchBoardCapabilities,
   fetchFleetRegistry,
+  fetchCloudDevices,
   BoardCapabilities,
   deleteChatSessions,
   getChatSession,
@@ -215,22 +216,32 @@ export const ChatStream: React.FC<ChatStreamProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Remote-agent presence: which paired board has an outbound relay up?
+  // Remote-agent presence: trust the cloud device list (outbound WS), not only
+  // an exact board_id match against the on-chain registry label.
   useEffect(() => {
     let cancelled = false;
     const tick = async () => {
-      const reg = await fetchFleetRegistry();
-      if (cancelled || !reg || reg.chain_error) return;
-      const live = (reg.boards || []).find((b) => !!b.connected) || null;
-      setRelayUp(!!live);
-      if (!live) {
+      const [reg, devices] = await Promise.all([fetchFleetRegistry(), fetchCloudDevices()]);
+      if (cancelled) return;
+      const liveFromFleet = (reg?.boards || []).find((b) => !!b.connected) || null;
+      const liveDevice = devices.find((d) => d.online) || null;
+      const up = !!(liveFromFleet || liveDevice);
+      setRelayUp(up);
+      if (!up) {
         setRelayBoard(null);
         return;
       }
-      const pk = (live.declaration_pubkey || "").trim();
+      if (liveFromFleet) {
+        const pk = (liveFromFleet.declaration_pubkey || "").trim();
+        setRelayBoard({
+          board_id: liveFromFleet.board_id,
+          shortDid: pk ? `did:near:${pk.slice(0, 8)}…${pk.slice(-6)}` : null,
+        });
+        return;
+      }
       setRelayBoard({
-        board_id: live.board_id,
-        shortDid: pk ? `did:near:${pk.slice(0, 8)}…${pk.slice(-6)}` : null,
+        board_id: liveDevice!.board_id || liveDevice!.name || liveDevice!.id,
+        shortDid: null,
       });
     };
     tick();
