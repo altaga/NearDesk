@@ -368,7 +368,18 @@ async def service_preview(port: int, request: Request, path: str = "", session: 
     body = upstream.content
     if len(body) > 5 * 1024 * 1024:
         raise HTTPException(status_code=413, detail="The page is larger than the 5 MB preview limit.")
-    return Response(content=body, status_code=upstream.status_code, media_type=upstream.headers.get("content-type", "application/octet-stream"))
+    # Served through the desk origin via the relay: sandbox so a job that returns
+    # text/html cannot run scripts with the operator's cookie context.
+    return Response(
+        content=body,
+        status_code=upstream.status_code,
+        media_type=upstream.headers.get("content-type", "application/octet-stream"),
+        headers={
+            "Content-Security-Policy": "sandbox",
+            "X-Content-Type-Options": "nosniff",
+            "X-Frame-Options": "SAMEORIGIN",
+        },
+    )
 
 # -------------------------------------------------------------
 # Machine: Headless Browser Automation Routes
@@ -592,14 +603,39 @@ async def get_agent_economy(session: Dict[str, Any] = Depends(require_session)):
     """Earnings, fulfilled tasks, and active services in the NEAR Agent Economy."""
     return agent_economy.get_economy_metrics()
 
+# Peer-task RPC lookups are paid with a NEAR tx, but each attempt still hits RPC.
+# Bound unauthenticated flooders without requiring a desk session.
+_PEER_TASK_HITS: Dict[str, list] = {}
+_PEER_TASK_LIMIT = 20
+_PEER_TASK_WINDOW_SEC = 60.0
+
+
+def _peer_task_rate_limit(request: Request) -> None:
+    import time as _time
+
+    ip = (request.client.host if request.client else "") or "unknown"
+    now = _time.time()
+    bucket = [t for t in _PEER_TASK_HITS.get(ip, []) if now - t < _PEER_TASK_WINDOW_SEC]
+    if len(bucket) >= _PEER_TASK_LIMIT:
+        raise HTTPException(status_code=429, detail="Too many peer-task attempts. Slow down.")
+    bucket.append(now)
+    _PEER_TASK_HITS[ip] = bucket
+    # Opportunistic prune so the map cannot grow without bound.
+    if len(_PEER_TASK_HITS) > 500:
+        stale = [k for k, v in _PEER_TASK_HITS.items() if not v or now - v[-1] >= _PEER_TASK_WINDOW_SEC]
+        for k in stale:
+            _PEER_TASK_HITS.pop(k, None)
+
+
 @app.post("/v1/near/agent/task")
-async def submit_peer_task(req: SubmitPeerTaskRequest):
+async def submit_peer_task(req: SubmitPeerTaskRequest, request: Request):
     """
     A peer agent buys a service. The payment is the credential: it must be a real NEAR transfer from
     `client_agent` to this board that the chain confirms, and it buys one job, once.
     """
     from app.near_agent.services import PaymentError
 
+    _peer_task_rate_limit(request)
     try:
         return await agent_economy.submit_task(
             client_agent=req.client_agent.strip(),
