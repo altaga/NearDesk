@@ -31,7 +31,7 @@ NearDesk is a remote agent desk for outbound-only edge boards. Contributions sho
 | `apps/board-emu` | Docker fake boards |
 | `contracts/` | Registry (wasm) |
 
-Wrangler and Vercel tokens stay in `secrets.env` (gitignored). Use `npx wrangler` from `apps/cloud`, never a global install.
+Wrangler and Vercel tokens stay in `secrets.env` (gitignored). Use `npx wrangler` from `apps/cloud`, never a global install. **Vercel desk deploys are altaga / `victor-altamiranos-projects` only — never `opendome`.**
 
 ## Security reports
 

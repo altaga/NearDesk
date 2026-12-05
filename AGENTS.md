@@ -45,4 +45,6 @@ Short rules for any AI agent working in this repo. Keep them current when the ar
 
 ## Vercel
 
-- Deploy from `apps/web` with the project token in `secrets.env` (`VERCEL_TOKEN`). Production env holds `DESK_AUTH_SECRET` and `DESK_CLOUD_URL` (and `JUDGING_ENABLED=1` to offer `/judging`). There is no board URL in Vercel: boards are reached only through the cloud relay.
+- **Account is always `altaga` / team `victor-altamiranos-projects`. Never deploy to `opendome`.** Prod aliases: `neardesk.vercel.app` and `neardesk-sandy.vercel.app`.
+- Deploy from `apps/web` with the logged-in CLI (`vercel whoami` must say `altaga`). Prefer: clear `VERCEL_TOKEN` / `VERCEL_ORG_ID` / `VERCEL_PROJECT_ID` from the shell if they point at another team, then `npx vercel deploy --prod --yes --scope victor-altamiranos-projects`, and `npx vercel alias set <url> neardesk.vercel.app --scope victor-altamiranos-projects` when the primary alias did not move.
+- Production env holds `DESK_AUTH_SECRET` and `DESK_CLOUD_URL` (and `JUDGING_ENABLED=1` to offer `/judging`). There is no board URL in Vercel: boards are reached only through the cloud relay.
