@@ -58,9 +58,12 @@ def propose_or_write(path: str, content: str, reason: str = "", append: bool = F
     own output (research).
     """
     import difflib
-    from app.edge.files import resolve_path, DESK_ROOT
-    target = resolve_path(path)
-    if target == DESK_ROOT or target.is_dir():
+    from app.edge.files import resolve_path, DESK_ROOT, PathEscapeError
+    try:
+        target = resolve_path(path)
+    except PathEscapeError as e:
+        return {"ok": False, "error": str(e)}
+    if target == DESK_ROOT.resolve() or target.is_dir():
         return {"ok": False, "error": "That is not a file path inside the workspace."}
     if not target.exists():
         if allow_new:

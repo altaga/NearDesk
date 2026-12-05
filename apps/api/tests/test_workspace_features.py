@@ -67,7 +67,13 @@ def test_file_operations_stay_inside_the_workspace():
     assert files.rename_path("a/b/f.txt", "g.txt")["ok"]
     assert files.delete_path("a")["ok"] and not (files.DESK_ROOT / "a").exists()
     sibling = files.DESK_ROOT.parent / (files.DESK_ROOT.name + "-evil")
-    assert files.resolve_path(str(sibling)) == files.DESK_ROOT or files.DESK_ROOT in files.resolve_path(str(sibling)).parents
+    try:
+        files.resolve_path(str(sibling))
+        assert False, "escape path must raise PathEscapeError"
+    except files.PathEscapeError:
+        pass
+    assert not files.write_file("../escape-write.txt", "x")["ok"]
+    assert not files.write_file(".", "x")["ok"]
 
 
 # ------------------------------------------------------------------ the agent writes files

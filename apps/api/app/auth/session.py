@@ -100,11 +100,18 @@ def verify_session_token(token: str) -> Optional[Dict[str, Any]]:
         return None
     if int(payload.get("exp", 0)) < int(time.time()):
         return None
+    role = payload.get("role")
+    if role not in KNOWN_ROLES:
+        return None
+    # Evaluators are never owners, even if a mistyped mint set the flag.
+    if role == JUDGE_ROLE:
+        payload["is_owner"] = False
     return payload
 
 
 # The evaluator session the desk's /judging path mints: read-only, demo boards only.
 JUDGE_ROLE = "judge_readonly"
+KNOWN_ROLES = {"operator_owner", "guest_fenced", JUDGE_ROLE}
 
 
 def is_judge_payload(payload: Optional[Dict[str, Any]]) -> bool:

@@ -123,9 +123,12 @@ class AgentEconomyService:
             except IntentsError as exc:
                 raise PaymentError(f"The service failed ({exc}); the payment was not consumed, retry.")
         if service_type == "file_verification":
-            from app.edge.files import resolve_path
+            from app.edge.files import resolve_path, PathEscapeError
 
-            target = resolve_path(str(params.get("path", "")))
+            try:
+                target = resolve_path(str(params.get("path", "")))
+            except PathEscapeError:
+                raise PaymentError("Path escapes the workspace; the payment was not consumed.")
             if not target.is_file():
                 raise PaymentError("No such file in the workspace; the payment was not consumed.")
             return {"path": str(params.get("path")), "sha256": hashlib.sha256(target.read_bytes()).hexdigest(), "size": target.stat().st_size}

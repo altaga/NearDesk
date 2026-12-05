@@ -789,10 +789,13 @@ async def resolve_approval(
     """Approve or reject a high-risk operation (shell command, chain signature, transfer)."""
     # The approver is the verified operator carried by the session,
     # never a string the browser can choose.
+    actor = (session.get("sub") or "").strip()
+    if not actor:
+        raise HTTPException(status_code=401, detail="Session has no operator identity.")
     resolved = approval_manager.resolve(
         request_id=request_id,
         approved=req.approved,
-        resolved_by=session.get("sub") or req.resolved_by
+        resolved_by=actor,
     )
     if not resolved:
         raise HTTPException(status_code=404, detail="Approval request not found")

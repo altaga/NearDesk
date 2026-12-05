@@ -4,20 +4,35 @@ from typing import Dict, Any, List
 
 DESK_ROOT = Path(os.environ.get("DESK_ROOT", Path.cwd()))
 
+
+class PathEscapeError(ValueError):
+    """Raised when a caller path would leave the desk workspace."""
+
+
 def resolve_path(relative_path: str = ".") -> Path:
-    """Resolve a path safely under the desk root."""
-    cleaned = relative_path.strip().lstrip("/\\")
+    """Resolve a path safely under the desk root. Escapes raise PathEscapeError."""
+    if relative_path is None:
+        raise PathEscapeError("Path is required.")
+    raw = str(relative_path)
+    if "\x00" in raw:
+        raise PathEscapeError("Path contains a null byte.")
+    cleaned = raw.strip().lstrip("/\\")
     if not cleaned or cleaned == ".":
-        return DESK_ROOT
-    target = (DESK_ROOT / cleaned).resolve()
-    # Prevent directory traversal
-    if target != DESK_ROOT and DESK_ROOT not in target.parents:
-        return DESK_ROOT
+        return DESK_ROOT.resolve()
+    root = DESK_ROOT.resolve()
+    target = (root / cleaned).resolve()
+    # Fail closed: never remap an escape to the workspace root (that used to
+    # turn `../../x` into a write against DESK_ROOT itself).
+    if target != root and root not in target.parents:
+        raise PathEscapeError("Path escapes the workspace.")
     return target
 
 def list_files(relative_path: str = ".") -> Dict[str, Any]:
     """List entries inside a directory under desk root."""
-    target = resolve_path(relative_path)
+    try:
+        target = resolve_path(relative_path)
+    except PathEscapeError as e:
+        return {"ok": False, "error": str(e), "path": relative_path, "entries": []}
     if not target.exists() or not target.is_dir():
         return {"ok": False, "error": "Directory not found", "path": relative_path, "entries": []}
     
@@ -53,7 +68,10 @@ def list_files(relative_path: str = ".") -> Dict[str, Any]:
 
 def read_file(relative_path: str) -> Dict[str, Any]:
     """Read a text file capped at 256KB."""
-    target = resolve_path(relative_path)
+    try:
+        target = resolve_path(relative_path)
+    except PathEscapeError as e:
+        return {"ok": False, "error": str(e)}
     if not target.exists() or not target.is_file():
         return {"ok": False, "error": "File not found"}
     
@@ -75,8 +93,14 @@ def read_file(relative_path: str) -> Dict[str, Any]:
         return {"ok": False, "error": str(e)}
 
 def write_file(relative_path: str, content: str) -> Dict[str, Any]:
-    """Write contents to a file under desk root."""
-    target = resolve_path(relative_path)
+    """Write contents to a file under desk root. Never the workspace root itself."""
+    try:
+        target = resolve_path(relative_path)
+    except PathEscapeError as e:
+        return {"ok": False, "error": str(e)}
+    root = DESK_ROOT.resolve()
+    if target == root or root not in target.parents:
+        return {"ok": False, "error": "Refusing to write outside a file path in the workspace."}
     try:
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(content, encoding="utf-8")
@@ -89,11 +113,19 @@ MAX_UPLOAD_BYTES = 8 * 1024 * 1024
 
 
 def _inside(target: Path) -> bool:
-    return target != DESK_ROOT and DESK_ROOT in target.parents
+    root = DESK_ROOT.resolve()
+    try:
+        resolved = target.resolve()
+    except Exception:
+        return False
+    return resolved != root and root in resolved.parents
 
 
 def make_dir(relative_path: str) -> Dict[str, Any]:
-    target = resolve_path(relative_path)
+    try:
+        target = resolve_path(relative_path)
+    except PathEscapeError as e:
+        return {"ok": False, "error": str(e)}
     if not _inside(target):
         return {"ok": False, "error": "That is not a folder path inside the workspace."}
     try:
@@ -107,7 +139,10 @@ def delete_path(relative_path: str) -> Dict[str, Any]:
     """Delete a file or a folder (recursively) inside the workspace. Never the workspace itself."""
     import shutil
 
-    target = resolve_path(relative_path)
+    try:
+        target = resolve_path(relative_path)
+    except PathEscapeError as e:
+        return {"ok": False, "error": str(e)}
     if not _inside(target):
         return {"ok": False, "error": "Refusing: that is not a path inside the workspace."}
     if not target.exists():
@@ -124,7 +159,10 @@ def delete_path(relative_path: str) -> Dict[str, Any]:
 
 def rename_path(relative_path: str, new_name: str) -> Dict[str, Any]:
     """Rename within the same folder (a plain name, no slashes)."""
-    target = resolve_path(relative_path)
+    try:
+        target = resolve_path(relative_path)
+    except PathEscapeError as e:
+        return {"ok": False, "error": str(e)}
     if not _inside(target) or not target.exists():
         return {"ok": False, "error": "Not found inside the workspace."}
     if not new_name or "/" in new_name or "\\" in new_name or new_name in (".", ".."):
@@ -134,14 +172,17 @@ def rename_path(relative_path: str, new_name: str) -> Dict[str, Any]:
         return {"ok": False, "error": "A file with that name already exists."}
     try:
         target.rename(dest)
-        return {"ok": True, "path": str(dest.relative_to(DESK_ROOT)).replace("\\", "/")}
+        return {"ok": True, "path": str(dest.relative_to(DESK_ROOT.resolve())).replace("\\", "/")}
     except Exception as e:
         return {"ok": False, "error": str(e)}
 
 
 def upload_file(relative_path: str, data: bytes) -> Dict[str, Any]:
     """Write raw bytes (an uploaded file). Refuses to replace an existing file."""
-    target = resolve_path(relative_path)
+    try:
+        target = resolve_path(relative_path)
+    except PathEscapeError as e:
+        return {"ok": False, "error": str(e)}
     if not _inside(target):
         return {"ok": False, "error": "That is not a file path inside the workspace."}
     if len(data) > MAX_UPLOAD_BYTES:
