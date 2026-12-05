@@ -55,6 +55,9 @@ export async function GET(req: Request) {
  * the BFF can rotate the HttpOnly cookie.
  */
 export async function PUT(req: Request) {
+  if (req.headers.get("x-neardesk-requested-with") !== "desk") {
+    return NextResponse.json({ detail: "Missing desk client header." }, { status: 403 });
+  }
   let body: { token?: string };
   try {
     body = await req.json();
@@ -83,7 +86,10 @@ export async function PUT(req: Request) {
 /**
  * DELETE /v1/auth/wallet/session — clear the HttpOnly session cookie (sign-out).
  */
-export async function DELETE() {
+export async function DELETE(req: Request) {
+  if (req.headers.get("x-neardesk-requested-with") !== "desk") {
+    return NextResponse.json({ detail: "Missing desk client header." }, { status: 403 });
+  }
   const res = NextResponse.json({ ok: true });
   clearSessionCookie(res);
   return res;
