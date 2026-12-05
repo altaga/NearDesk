@@ -151,7 +151,9 @@ export const WalletLoginModal: React.FC<WalletLoginModalProps> = ({
           {/* Connect Meteor Button */}
           <div className="flex flex-col gap-1.5">
             <button
-              onClick={handleConnectMeteor}
+              onClick={() => {
+                void handleConnectMeteor();
+              }}
               disabled={isLoading}
               className="w-full py-3 px-4 bg-[#00EC97] hover:bg-[#00D687] text-[#08090C] font-semibold text-xs rounded-lg transition-colors flex items-center justify-center gap-2 shadow-lg shadow-[#00EC97]/10 disabled:opacity-50 cursor-pointer"
             >

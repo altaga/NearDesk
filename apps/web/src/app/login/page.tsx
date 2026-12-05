@@ -15,7 +15,10 @@ import {
   authenticateWithMeteor,
   isMeteorInstalled,
   getStoredWalletSession,
+  clearWalletSession,
+  restoreWalletSessionFromIdentity,
 } from "../../lib/wallet";
+import { checkSession } from "../../lib/api";
 import { BootScreen } from "../../components/BootScreen";
 import { DEFAULT_NETWORK } from "../../lib/rpc";
 
@@ -29,26 +32,40 @@ export default function LoginPage() {
   const [authStep, setAuthStep] = useState<string>("");
 
   useEffect(() => {
-    // Read the stored session first: if one survives, the operator already
-    // has a connected wallet and belongs in the desk.
-    const existing = getStoredWalletSession();
-    if (existing?.connected) {
-      window.location.replace("/dashboard");
-      return;
-    }
+    let cancelled = false;
+    let t1: ReturnType<typeof setTimeout> | undefined;
+    let t2: ReturnType<typeof setTimeout> | undefined;
 
-    const check = () => {
-      if (isMeteorInstalled()) {
-        setIsMeteorDetected(true);
+    void (async () => {
+      const existing = getStoredWalletSession();
+      const sessionCheck = await checkSession();
+      if (cancelled) return;
+
+      if (sessionCheck.status === "valid") {
+        if (!existing?.connected) {
+          restoreWalletSessionFromIdentity(sessionCheck.identity);
+        }
+        window.location.replace("/dashboard");
+        return;
       }
-    };
-    check();
-    const t1 = setTimeout(check, 500);
-    const t2 = setTimeout(check, 1500);
-    setIsCheckingSession(false);
+
+      if (existing?.connected && sessionCheck.status === "unauthorized") {
+        clearWalletSession();
+      }
+
+      const checkExtension = () => {
+        if (!cancelled && isMeteorInstalled()) setIsMeteorDetected(true);
+      };
+      checkExtension();
+      t1 = setTimeout(checkExtension, 500);
+      t2 = setTimeout(checkExtension, 1500);
+      setIsCheckingSession(false);
+    })();
+
     return () => {
-      clearTimeout(t1);
-      clearTimeout(t2);
+      cancelled = true;
+      if (t1) clearTimeout(t1);
+      if (t2) clearTimeout(t2);
     };
   }, [router]);
 
@@ -167,7 +184,9 @@ export default function LoginPage() {
           {/* Primary Action Button */}
           <div className="flex flex-col gap-2.5">
             <button
-              onClick={handleConnectMeteor}
+              onClick={() => {
+                void handleConnectMeteor();
+              }}
               disabled={isLoading}
               className="w-full min-h-11 py-3 px-4 bg-[#00EC97] hover:bg-[#00D687] text-[#08090C] font-semibold text-sm rounded-lg transition-colors flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
             >

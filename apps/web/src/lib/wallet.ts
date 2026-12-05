@@ -197,29 +197,53 @@ export function saveWalletSession(session: WalletSession): void {
   window.dispatchEvent(new Event("neardesk_wallet_change"));
 }
 
+/** UI metadata the BFF session endpoint exposes (no auth token). */
+export type WalletSessionIdentity = {
+  account_id?: string;
+  public_key?: string;
+  role?: string;
+  network?: string;
+};
+
 /**
- * Wipes every trace of the operator session from the browser:
- * - HttpOnly session cookie (via BFF DELETE)
- * - NearDesk UI session metadata (localStorage)
- * - Meteor Wallet key store entries (localStorage, prefixed)
- * - transient sessionStorage state
- * - active WebRTC P2P data channel
+ * Rebuild non-sensitive UI session metadata from a valid HttpOnly cookie.
+ * Auth remains in the cookie; this only restores what the desk displays locally.
  */
-export function clearWalletSession(): void {
-  if (typeof window === "undefined") return;
+export function restoreWalletSessionFromIdentity(
+  identity: WalletSessionIdentity
+): WalletSession | null {
+  const accountId = identity.account_id?.trim();
+  if (!accountId) return null;
 
-  setMemorySessionToken(null);
+  const role: WalletSession["role"] =
+    identity.role === "operator_owner"
+      ? "operator_owner"
+      : identity.role === "judge_readonly"
+      ? "judge_readonly"
+      : "guest_fenced";
 
-  try {
-    void fetch("/v1/auth/wallet/session", {
-      method: "DELETE",
-      credentials: "same-origin",
-      headers: { "X-NearDesk-Requested-With": "desk" },
-    });
-  } catch {
-    /* ignore */
-  }
+  const network: WalletSession["network"] =
+    identity.network === "mainnet" ? "mainnet" : "testnet";
 
+  const session: WalletSession = {
+    connected: true,
+    account_id: accountId,
+    network,
+    provider: "meteor",
+    balance_near: 0,
+    public_key: identity.public_key || "",
+    signature: "",
+    role,
+    fencing_mode: "on_chain_ed25519",
+    verified_at: Date.now(),
+    connected_at: Date.now(),
+  };
+  saveWalletSession(session);
+  return session;
+}
+
+/** Local wipe only — does not clear the HttpOnly session cookie. */
+function clearWalletLocalState(): void {
   try {
     localStorage.removeItem(STORAGE_KEY);
   } catch {
@@ -250,23 +274,52 @@ export function clearWalletSession(): void {
   window.dispatchEvent(new Event("neardesk_wallet_change"));
 }
 
+async function deleteSessionCookie(): Promise<void> {
+  await fetch("/v1/auth/wallet/session", {
+    method: "DELETE",
+    credentials: "same-origin",
+    headers: { "X-NearDesk-Requested-With": "desk" },
+    keepalive: true,
+  });
+}
+
+/**
+ * Wipes every trace of the operator session from the browser:
+ * - HttpOnly session cookie (via BFF DELETE)
+ * - NearDesk UI session metadata (localStorage)
+ * - Meteor Wallet key store entries (localStorage, prefixed)
+ * - transient sessionStorage state
+ * - active WebRTC P2P data channel
+ */
+export function clearWalletSession(): void {
+  if (typeof window === "undefined") return;
+  setMemorySessionToken(null);
+  try {
+    void deleteSessionCookie();
+  } catch {
+    /* ignore */
+  }
+  clearWalletLocalState();
+}
+
+/** Sign-out with awaited cookie clear (use before redirect). */
+export async function clearWalletSessionAsync(): Promise<void> {
+  if (typeof window === "undefined") return;
+  setMemorySessionToken(null);
+  try {
+    await deleteSessionCookie();
+  } catch {
+    /* still wipe local UI state */
+  }
+  clearWalletLocalState();
+}
+
 /**
  * Full sign-out: await cookie clear, then leave the desk for the login page.
  */
 export async function disconnectAndRedirectToLogin(): Promise<void> {
   if (typeof window === "undefined") return;
-  setMemorySessionToken(null);
-  try {
-    await fetch("/v1/auth/wallet/session", {
-      method: "DELETE",
-      credentials: "same-origin",
-      headers: { "X-NearDesk-Requested-With": "desk" },
-      keepalive: true,
-    });
-  } catch {
-    /* still wipe local UI state */
-  }
-  clearWalletSession();
+  await clearWalletSessionAsync();
   window.location.replace("/login");
 }
 

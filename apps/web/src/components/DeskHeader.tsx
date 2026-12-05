@@ -295,7 +295,7 @@ export const DeskHeader: React.FC<DeskHeaderProps> = ({
                 <button
                   onClick={() => {
                     setIsDropdownOpen(false);
-                    onDisconnectWallet();
+                    void onDisconnectWallet();
                   }}
                   className="flex items-center gap-2 w-full px-2 py-1.5 text-left text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 rounded transition-colors"
                 >

@@ -44,8 +44,9 @@ import { BootScreen } from "../../components/BootScreen";
 import {
   WalletSession,
   getStoredWalletSession,
-  clearWalletSession,
+  clearWalletSessionAsync,
   disconnectAndRedirectToLogin,
+  restoreWalletSessionFromIdentity,
 } from "../../lib/wallet";
 import {
   fetchTelemetry,
@@ -132,7 +133,7 @@ export default function DashboardPage() {
   const validateSession = async (): Promise<boolean> => {
     const result = await checkSession();
     if (result.status === "unauthorized") {
-      clearWalletSession();
+      await clearWalletSessionAsync();
       window.location.replace("/login");
       return false;
     }
@@ -148,7 +149,13 @@ export default function DashboardPage() {
     let cancelled = false;
 
     const boot = async () => {
-      const sess = getStoredWalletSession();
+      let sess = getStoredWalletSession();
+      if (!sess) {
+        const cookieCheck = await checkSession();
+        if (cookieCheck.status === "valid") {
+          sess = restoreWalletSessionFromIdentity(cookieCheck.identity);
+        }
+      }
       if (!sess) {
         window.location.replace("/login");
         return;
@@ -187,6 +194,16 @@ export default function DashboardPage() {
       setActiveView("fleet");
     }
   }, [deskLocked, activeView]);
+
+  // Continuity: deep links like ?view=near (renamed to chain) and ?view=fleet.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const raw = new URLSearchParams(window.location.search).get("view");
+    if (!raw) return;
+    const mapped: DeskMainView = raw === "near" ? "chain" : (raw as DeskMainView);
+    const allowed: DeskMainView[] = ["chat", "machine", "board", "chain", "fleet", "library"];
+    if (allowed.includes(mapped)) setActiveView(mapped);
+  }, []);
 
   // Sync wallet session on mount and upon changes
   useEffect(() => {
@@ -327,9 +344,7 @@ export default function DashboardPage() {
             router.push("/login");
           }}
           onDisconnectWallet={() => {
-            // Full sign-out: wipe session, cache and P2P channel, then leave
-            // for the login page.
-            disconnectAndRedirectToLogin();
+            void disconnectAndRedirectToLogin();
           }}
         />
 
