@@ -57,9 +57,9 @@ export const FleetPane: React.FC<FleetPaneProps> = ({
     setLoading(false);
   };
 
-  const toggleDemo = async (deviceId: string, enabled: boolean) => {
+  const toggleDemo = async (deviceId: string, enabled: boolean, kind: "demo" | "sandbox" = "demo") => {
     setDemoBusy(deviceId);
-    const result = await setCloudDeviceDemo(deviceId, enabled);
+    const result = await setCloudDeviceDemo(deviceId, enabled, kind);
     setDemoBusy(null);
     if (!result.ok) {
       window.alert(result.error);
@@ -303,6 +303,21 @@ export const FleetPane: React.FC<FleetPaneProps> = ({
                             : cloud.demo
                             ? "Demo ON"
                             : "Open to judging"}
+                        </button>
+                      )}
+                      {!isJudge && isAdmin && cloud && (
+                        <button
+                          type="button"
+                          disabled={demoBusy === cloud.id}
+                          onClick={() => void toggleDemo(cloud.id, !cloud.sandbox, "sandbox")}
+                          className={`shrink-0 px-2 py-1 rounded border text-[9px] uppercase tracking-wider font-semibold min-h-8 ${
+                            cloud.sandbox
+                              ? "border-[#00EC97]/40 text-[#00EC97] bg-[#0E1512]"
+                              : "border-[#2A2F3A] text-[#9CA3AF] hover:text-[#EDEDEF]"
+                          }`}
+                          title="Use this throwaway board for the /judges sandbox desk (full access, no funds, no secrets)"
+                        >
+                          {demoBusy === cloud.id ? "…" : cloud.sandbox ? "Sandbox ON" : "Judges sandbox"}
                         </button>
                       )}
                     </div>

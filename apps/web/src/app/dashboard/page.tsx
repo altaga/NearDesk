@@ -107,7 +107,8 @@ export default function DashboardPage() {
       ? "has-boards"
       : "empty";
 
-  const isJudge = walletSession?.role === "judge_readonly";
+  // Visitors (read-only evaluators and /judges sandbox users) reach the cloud's open boards; they never pair one.
+  const isJudge = walletSession?.role === "judge_readonly" || walletSession?.role === "judge_sandbox";
   // Operators lock on an empty on-chain registry. Evaluators never own chain
   // boards: their fleet comes from cloud demo devices (merged in fetchFleetRegistry).
   const deskLocked = registryState === "empty";
@@ -399,9 +400,8 @@ export default function DashboardPage() {
             <span className="flex-1">
               {isJudge ? (
                 <>
-                  No demo board is open to evaluators right now. Ask the owner to flip{" "}
-                  <span className="text-[#00EC97]">Open to judging</span> on a paired board in
-                  Fleet before this door has hardware to show.
+                  No board is open to visitors right now. The owner opens one from Fleet before this
+                  door has hardware to show.
                 </>
               ) : (
                 <>

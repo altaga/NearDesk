@@ -78,6 +78,9 @@ class Settings(BaseSettings):
     HOST: str = "0.0.0.0"
     PORT: int = 8000
     DESK_AUTH_SECRET: str = Field(default="neardesk_local_secret")
+    # The throwaway board behind the desk's /judges path. On it DESK_AUTH_SECRET is the SANDBOX secret (never the
+    # real desk one), it takes sandbox sessions and nothing else, and it holds no funds and no owner.
+    SANDBOX_BOARD: bool = Field(default=False)
     DATA_DIR: Path = Path(__file__).resolve().parent.parent / "data"
 
 settings = Settings()

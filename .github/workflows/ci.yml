@@ -42,6 +42,7 @@ jobs:
           tests/test_board_identity.py
           tests/test_browser_ssrf.py
           tests/test_local_small_talk.py
+          tests/test_sandbox_board.py
 
   cloud-typecheck:
     name: Cloud Worker typecheck
@@ -77,6 +78,7 @@ jobs:
       - run: npm run test:vendor
       - run: npm run test:nep413
       - run: npm run test:board-gate
+      - run: npm run test:sandbox-session
       - name: Build
         env:
           DESK_AUTH_SECRET: ci-test-secret-0123456789abcdef
