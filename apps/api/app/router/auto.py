@@ -17,6 +17,20 @@ _LONG_JOB = re.compile(r"\b(research|investiga|investigate|plan (a|the|an)|archi
 _ACTION = re.compile(r"\b(run|execute|ejecuta|corre|list|lista|open|abre|search|busca|read|lee|write|escribe|create|crea|install|instala|deploy|start|inicia|stop|detén|delete|borra|swap|quote|derive|sign|convert|convierte|send|envia|envía|transfer|exchange|bridge|wrap|cambia|manda|mándalo|mandalo|pay|paga)\b", re.I)
 _CHAT = re.compile(r"^\s*(hi|hello|hey|hola|buenas|thanks|gracias|ok|okay|vale|who are you|qui[eé]n eres|what can you do|qu[eé] puedes hacer)\b", re.I)
 
+# A message made only of greetings, thanks or "who are you". Deliberately strict and without "yes" / "ok":
+# those can confirm something the agent offered to do, which needs its tools.
+_SMALL_TALK = re.compile(
+    r"(?:[\W_]*\b(?:hi|hello|hey|good (?:morning|afternoon|evening|night)|thanks|thank you|how are you|who are you|what can you do|"
+    r"hola|buenas(?: tardes| noches)?|buenos d[ií]as|gracias|muchas gracias|qu[eé] tal|c[oó]mo est[aá]s|qui[eé]n eres|qu[eé] puedes hacer|"
+    r"nova|there)\b)+[\W_]*",
+    re.I,
+)
+
+
+def is_small_talk(message: str) -> bool:
+    """True when nothing in the message could call for a tool."""
+    return len(message) <= 80 and bool(_SMALL_TALK.fullmatch(message))
+
 
 async def pick(message: str) -> Tuple[str, str]:
     """(tier, reason). Tier is one of local | light | smart | heavy."""
