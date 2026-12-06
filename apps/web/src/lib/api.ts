@@ -37,6 +37,7 @@ import {
   restoreWalletSessionFromIdentity,
 } from "./wallet";
 import { APPROVAL_RESULT_EVENT } from "./approvalResult";
+import { createBoardGate } from "./boardGate";
 
 const API_BASE = typeof window !== "undefined" ? "/v1" : (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/v1");
 
@@ -65,8 +66,10 @@ export async function authedFetch(input: string, init: RequestInit = {}): Promis
   if (method !== "GET" && method !== "HEAD" && !headers.has("X-NearDesk-Requested-With")) {
     headers.set("X-NearDesk-Requested-With", "desk");
   }
-  return fetch(input, { ...init, headers, credentials: "same-origin" });
+  return boardGate(input, method, () => fetch(input, { ...init, headers, credentials: "same-origin" }));
 }
+
+const boardGate = createBoardGate();
 
 export type SessionCheck =
   | { status: "valid"; identity: { account_id?: string; role?: string; is_owner?: boolean; network?: string; expires_at?: number } }
