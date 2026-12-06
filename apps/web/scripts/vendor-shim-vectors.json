@@ -1,0 +1,59 @@
+{
+  "secp": [
+    {
+      "sk": "8f2654b35e1f9efe9d2ab23b7b659a134f0516c36082fc280cc21db875a17308",
+      "msg": "895a86066c4435b6a8660c95226d53e7fbca3d38fc31cc76817229186b01c981",
+      "compressed": "03d64c41e2e288990a1174017b5d2c20509969a7d074e4fcb19134fcce7d35d9d1",
+      "uncompressed": "04d64c41e2e288990a1174017b5d2c20509969a7d074e4fcb19134fcce7d35d9d10a8c1f9bb7df6c7edd5cd6d9b87109d1536341c19dc42d12278673bbf8f55be1",
+      "signature": "cdfbe7ad117b0f3a38bc55abb8b22009cac49f2812c018ab3d156cd23342f2c13db19e2cf437643edf0cf6e4c97c49facd2dbcbfc87ffd9390c4543f403f8056",
+      "recid": 1
+    },
+    {
+      "sk": "3ec29642be0a3e1526fd5bb3397a1377f1747378b807f754826aadd2f2af8d55",
+      "msg": "674ead063a017304b421db7ca43600c5e503597e6a4b5caac3193a27e461c5fe",
+      "compressed": "02da3ef7d23d7860d676de5fba016f3e69848725412387ee2eb54b5010164ed846",
+      "uncompressed": "04da3ef7d23d7860d676de5fba016f3e69848725412387ee2eb54b5010164ed846fda0d8036051b45a3f9e1deb2c41c746dec941b3349743c6ebe4ccc9ef315432",
+      "signature": "aea92a99783a51dae091cba0a87e6a7451eb0cd2ed5358447da3256a7ae5da78693d9ba157ae7a8314109acc0ffee1b51c82271180e50e5175053dc24c2e7114",
+      "recid": 0
+    },
+    {
+      "sk": "3045df4e0c28b9cd1b934ff5bdddf93d6a2cceb1f0bebcce66b76d27a1a6f2cf",
+      "msg": "37e216c7b3aa0ead3919b44940a1fa342322f6e3bb8bde1fd47d5f803230c852",
+      "compressed": "03efc4fdccda41249bafb738e076cdf86fcd461b2e1402a8439ecf87258041f0a7",
+      "uncompressed": "04efc4fdccda41249bafb738e076cdf86fcd461b2e1402a8439ecf87258041f0a784a74a6a66ee654f854de32aea65fe0693b3d911639ed00a57f87486c29ab45d",
+      "signature": "c57998dc560e727aa8d76f02a70f330625f24bd5f0c8d9e7c89e9aacabe9274e28b7a645c356062e80e71ab06484fc8414ba3c8c1da630a6c6801aca16247253",
+      "recid": 1
+    },
+    {
+      "sk": "20135c67979785b94500eedcdbe84fe0ce10966db5103e96654c542208f017f1",
+      "msg": "3bee732cfbd8787d16f37f026e95556d75d509558d9ed1e310a3043887d09645",
+      "compressed": "027b9d0caebe646e033030348550488c11b6a4586406194e180f0e75f3dfe61272",
+      "uncompressed": "047b9d0caebe646e033030348550488c11b6a4586406194e180f0e75f3dfe612728bcfe2851e59e418d6060cc320defc4a185fe4a93b3bfd8c5076b6429677338a",
+      "signature": "aed29f15ffc1c5e4e030f4cefc2070e19a37cbb49f4ec494591e3eae2bb30ccd76728b519be61d8f3b5541ad9d2845ce37000ea770822a5e8c64bb6c838362f1",
+      "recid": 1
+    }
+  ],
+  "query": [
+    {
+      "input": {
+        "args": "x y&=+#?/",
+        "callbackUrl": "https://neardesk.vercel.app/login?x=1",
+        "empty": "",
+        "nothing": null
+      },
+      "output": "args=x%20y%26%3D%2B%23%3F%2F&callbackUrl=https%3A%2F%2Fneardesk.vercel.app%2Flogin%3Fx%3D1&empty=&nothing"
+    },
+    {
+      "input": {
+        "list": [
+          "b",
+          "a"
+        ],
+        "n": 5,
+        "t": true,
+        "u": "ñ é 😀 'q' (p) * ! ~"
+      },
+      "output": "list=b&list=a&n=5&t=true&u=%C3%B1%20%C3%A9%20%F0%9F%98%80%20%27q%27%20%28p%29%20%2A%20%21%20~"
+    }
+  ]
+}

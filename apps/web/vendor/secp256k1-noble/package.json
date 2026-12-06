@@ -1,0 +1,11 @@
+{
+  "name": "secp256k1",
+  "version": "5.0.1-noble.1",
+  "private": true,
+  "description": "The three secp256k1 calls the wallet SDK makes, on @noble/curves instead of elliptic.",
+  "type": "module",
+  "exports": "./index.js",
+  "dependencies": {
+    "@noble/curves": "2.0.1"
+  }
+}

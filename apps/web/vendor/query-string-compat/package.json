@@ -1,0 +1,11 @@
+{
+  "name": "query-string",
+  "version": "10.0.0-compat.1",
+  "private": true,
+  "description": "query-string 10 (no decode-uri-component) with the named `stringify` the wallet SDK imports.",
+  "type": "module",
+  "exports": "./index.js",
+  "dependencies": {
+    "query-string-upstream": "npm:query-string@10.0.0"
+  }
+}
