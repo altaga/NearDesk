@@ -67,6 +67,7 @@ export async function claimCode(env: Env, session: Session, code: string) {
     token_hash: null,
     remote_enabled: 1,
     demo: 0,
+    sandbox: 0,
     connected_at: null,
     disconnected_at: null,
     created_at: created,

@@ -11,6 +11,7 @@ export type DeviceRow = {
   token_hash: string | null;
   remote_enabled: number;
   demo: number;
+  sandbox: number;
   connected_at: number | null;
   disconnected_at: number | null;
   created_at: number;
@@ -25,6 +26,7 @@ export type DeviceView = {
   online: boolean;
   remote_enabled: boolean;
   demo: boolean;
+  sandbox: boolean;
   last_seen: number | null;
   created_at: number;
 };
@@ -40,6 +42,7 @@ export function deviceView(row: DeviceRow): DeviceView {
     online,
     remote_enabled: !!row.remote_enabled,
     demo: !!row.demo,
+    sandbox: !!row.sandbox,
     last_seen: (online ? row.connected_at : row.disconnected_at) ?? null,
     created_at: row.created_at,
   };
@@ -77,10 +80,33 @@ export async function demoDevice(env: Env, requested: string | null): Promise<De
   return row;
 }
 
+/** The throwaway boards behind /judges. Owner stripped, like the demo list. */
+export async function listSandboxDevices(env: Env): Promise<DeviceView[]> {
+  const { results } = await env.DB.prepare("SELECT * FROM devices WHERE sandbox = 1 ORDER BY created_at").all<DeviceRow>();
+  return results.map((row) => ({ ...deviceView(row), owner_account: "" }));
+}
+
+export async function sandboxDevice(env: Env, requested: string | null): Promise<DeviceRow> {
+  const row = requested
+    ? await env.DB.prepare("SELECT * FROM devices WHERE id = ?1 AND sandbox = 1").bind(requested).first<DeviceRow>()
+    : await env.DB.prepare("SELECT * FROM devices WHERE sandbox = 1 ORDER BY COALESCE(connected_at, 0) DESC, created_at DESC LIMIT 1").first<DeviceRow>();
+  if (!row) throw new HttpError(404, "no_sandbox_board", "No sandbox board is open to visitors right now.");
+  return row;
+}
+
+/** A desk administrator turns one of their own boards into the /judges sandbox (or back). Never both that and a demo board. */
+export async function setSandbox(env: Env, account: string, id: string, enabled: boolean): Promise<DeviceView> {
+  const device = await ownedDevice(env, account, id);
+  await env.DB.prepare("UPDATE devices SET sandbox = ?2, demo = CASE WHEN ?2 = 1 THEN 0 ELSE demo END WHERE id = ?1")
+    .bind(device.id, enabled ? 1 : 0)
+    .run();
+  return deviceView({ ...device, sandbox: enabled ? 1 : 0, demo: enabled ? 0 : device.demo });
+}
+
 /** The owner opens or closes one of their boards to evaluators. */
 export async function setDemo(env: Env, account: string, id: string, enabled: boolean): Promise<DeviceView> {
   const device = await ownedDevice(env, account, id);
-  await env.DB.prepare("UPDATE devices SET demo = ?2 WHERE id = ?1").bind(device.id, enabled ? 1 : 0).run();
+  await env.DB.prepare("UPDATE devices SET demo = ?2 WHERE id = ?1 AND sandbox = 0").bind(device.id, enabled ? 1 : 0).run();
   return deviceView({ ...device, demo: enabled ? 1 : 0 });
 }
 

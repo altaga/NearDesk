@@ -8,7 +8,8 @@
     "start": "next start",
     "test:nep413": "node scripts/check-nep413-vectors.mjs",
     "test:vendor": "node scripts/check-vendor-shims.mjs",
-    "test:board-gate": "node --experimental-strip-types scripts/check-board-gate.mjs"
+    "test:board-gate": "node --experimental-strip-types scripts/check-board-gate.mjs",
+    "test:sandbox-session": "node --experimental-strip-types scripts/check-sandbox-session.mjs"
   },
   "dependencies": {
     "@meteorwallet/sdk": "^3.24.1",

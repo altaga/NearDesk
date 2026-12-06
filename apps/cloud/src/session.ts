@@ -42,21 +42,36 @@ function equal(a: Uint8Array, b: Uint8Array): boolean {
   return diff === 0;
 }
 
-const KNOWN_ROLES = new Set(["operator_owner", "guest_fenced", "judge_readonly"]);
+/**
+ * The /judges desk: a full session on a throwaway board. It is signed with its OWN secret, which is the
+ * only one that board holds, so someone with a shell there can never mint an operator session.
+ */
+export const SANDBOX_ROLE = "judge_sandbox";
+const KNOWN_ROLES = new Set(["operator_owner", "guest_fenced", "judge_readonly", SANDBOX_ROLE]);
+
+function secretFor(env: Env, role: string): string {
+  return role === SANDBOX_ROLE ? env.SANDBOX_AUTH_SECRET || "" : env.DESK_AUTH_SECRET || "";
+}
 
 export async function verifySession(env: Env, token: string): Promise<Session | null> {
-  const secret = env.DESK_AUTH_SECRET || "";
+  const mainSecret = env.DESK_AUTH_SECRET || "";
   // Fail closed: a missing, default or short secret would make every token forgeable.
-  if (INSECURE.has(secret) || secret.length < 16) throw new HttpError(503, "gateway_unconfigured", "DESK_AUTH_SECRET is not set.");
+  if (INSECURE.has(mainSecret) || mainSecret.length < 16) throw new HttpError(503, "gateway_unconfigured", "DESK_AUTH_SECRET is not set.");
   const [body, sig] = token.split(".");
   if (!body || !sig) return null;
   try {
-    if (!equal(await hmac(secret, body), b64urlToBytes(sig))) return null;
     const payload = JSON.parse(new TextDecoder().decode(b64urlToBytes(body))) as Session;
+    // The role picks the key, so a sandbox token only verifies with the sandbox secret and any other role only
+    // with the desk secret. A sandbox secret that is missing or weak simply turns /judges off.
+    const secret = secretFor(env, String(payload?.role || ""));
+    if (INSECURE.has(secret) || secret.length < 16) return null;
+    if (!equal(await hmac(secret, body), b64urlToBytes(sig))) return null;
     if (!payload?.sub || Number(payload.exp) < nowSec()) return null;
     if (!KNOWN_ROLES.has(String(payload.role || ""))) return null;
     // Evaluators are never owners, even if a mistyped mint set the flag.
     if (payload.role === JUDGE_ROLE) payload.is_owner = false;
+    // The sandbox visitor owns the throwaway board and nothing else.
+    if (payload.role === SANDBOX_ROLE) payload.is_owner = true;
     return payload;
   } catch {
     return null;
@@ -74,6 +89,17 @@ export async function requireSession(req: Request, env: Env): Promise<Session> {
 /** Role of the evaluator session minted by the desk's /judging path: read-only, on demo boards only. */
 export const JUDGE_ROLE = "judge_readonly";
 export const isJudge = (session: Session): boolean => session.role === JUDGE_ROLE;
+export const isSandbox = (session: Session): boolean => session.role === SANDBOX_ROLE;
+
+/** The sandbox visitor does everything on the throwaway board, and nothing desk-wide or on any other board. */
+export function forbidSandbox(session: Session): void {
+  if (isSandbox(session)) throw new HttpError(403, "sandbox_only", "Sandbox sessions only work on the sandbox board.");
+}
+
+/** Everything except the board's own setup routes. The sandbox board is disposable and holds nothing of value. */
+export function sandboxMayCall(rest: string): boolean {
+  return !/^setup(\/|$)/.test(rest) && !rest.includes("..");
+}
 
 /** Judges look and ask; they never pair, unpair or configure anything. */
 export function forbidJudge(session: Session): void {
@@ -93,7 +119,7 @@ export function judgeMayCall(method: string, rest: string): boolean {
 
 /** Desk administrator: named in DESK_ADMINS. Nothing in the session itself can grant this. */
 export function isDeskAdmin(env: Env, session: Session): boolean {
-  if (isJudge(session)) return false;
+  if (isJudge(session) || isSandbox(session)) return false;
   const account = session.sub.trim().toLowerCase();
   return (env.DESK_ADMINS || "")
     .split(",")
