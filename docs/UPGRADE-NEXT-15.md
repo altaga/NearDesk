@@ -78,4 +78,4 @@ If a local build fails with `Can't resolve './icons/fingerprint.js'`, the `.next
 
 ## Next step
 
-Move to Next.js 16 before 2027-01-31.
+Move to Next.js 16 before 2027-01-31: see [UPGRADE-NEXT-16.md](UPGRADE-NEXT-16.md).
