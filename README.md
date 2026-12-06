@@ -104,8 +104,8 @@ This repo is an existing product under active extension (ETHGlobal Continuity). 
 | `apps/board-agent` | Outbound agent on the board. |
 | `apps/board-emu` | Docker fake boards, and the hardened image behind `/judges`. |
 | `contracts/` | On-chain hardware registry (rules + thin contract). |
-| `docs` | Architecture, API, Continuity, the judges sandbox, handoff. |
-| `AGENTS.md` | Contract for any AI agent working in this repo. |
+| `docs` | Architecture, API, Continuity, ETHGlobal story, the judges sandbox, handoff. |
+| `AGENTS.md` | Contract for any AI agent working in this repo: layout, invariants, deploy rules. |
 | `SECURITY.md` | How to report issues and the non-negotiable security model. |
 | `CONTRIBUTING.md` | PR expectations and architecture rules that block merge. |
 | `.github/workflows/ci.yml` | API security tests, Worker typecheck, desk production build. |
