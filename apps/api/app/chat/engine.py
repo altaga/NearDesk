@@ -125,7 +125,9 @@ class ChatEngine:
         async def _complete(t: str, msgs, max_tokens: int = 4096):
             """One model call: the board's own model for the local tier, the cloud gateway for the rest."""
             if t == "local":
-                return await local_llm.chat(msgs, tools=TOOL_DEFINITIONS, temperature=0.2, max_tokens=min(max_tokens, 1536))
+                # A small model offered tools on a greeting tends to call one for no reason.
+                tools = None if auto_router.is_small_talk(latest_user_msg) else TOOL_DEFINITIONS
+                return await local_llm.chat(msgs, tools=tools, temperature=0.2, max_tokens=min(max_tokens, 1536))
             return await cloud_gateway.chat(session_token, t, msgs, tools=TOOL_DEFINITIONS, temperature=0.2, max_tokens=max_tokens)
 
         async def _call(t: str):
