@@ -76,6 +76,7 @@ jobs:
       - run: npm audit --audit-level=high
       - run: npm run test:vendor
       - run: npm run test:nep413
+      - run: npm run test:board-gate
       - name: Build
         env:
           DESK_AUTH_SECRET: ci-test-secret-0123456789abcdef
