@@ -14,8 +14,8 @@ function allowed(method: string, path: string): boolean {
   if (method === "POST" && path === "pair/claim") return true;
   if (method === "GET" && path === "devices") return true;
   if (method === "DELETE" && /^devices\/[A-Za-z0-9-]{8,64}$/.test(path)) return true;
-  // An administrator opens a paired board to /judging evaluators, or sets it aside as the /judges sandbox.
-  if (method === "PUT" && /^devices\/[A-Za-z0-9-]{8,64}\/(demo|sandbox)$/.test(path)) return true;
+  // An administrator opens a paired board to /judging evaluators.
+  if (method === "PUT" && /^devices\/[A-Za-z0-9-]{8,64}\/demo$/.test(path)) return true;
   return false;
 }
 

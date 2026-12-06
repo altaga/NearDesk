@@ -513,7 +513,6 @@ export interface CloudDevice {
   online: boolean;
   last_seen: number | null;
   demo?: boolean;
-  sandbox?: boolean;
   created_at?: number;
 }
 
@@ -544,16 +543,14 @@ export async function fetchCloudDevices(): Promise<CloudDevice[]> {
 }
 
 /**
- * Administrator-only: open or close a paired board to the read-only /judging door ("demo"), or set it aside as
- * the throwaway board behind /judges ("sandbox").
+ * Administrator-only: open or close a paired board to the read-only /judging door.
  */
 export async function setCloudDeviceDemo(
   deviceId: string,
-  enabled: boolean,
-  kind: "demo" | "sandbox" = "demo"
+  enabled: boolean
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   try {
-    const res = await authedFetch(`${API_BASE}/cloud/devices/${encodeURIComponent(deviceId)}/${kind}`, {
+    const res = await authedFetch(`${API_BASE}/cloud/devices/${encodeURIComponent(deviceId)}/demo`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ enabled }),

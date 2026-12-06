@@ -251,7 +251,7 @@ export const DeskHeader: React.FC<DeskHeaderProps> = ({
                       PK: {walletSession.public_key}
                     </span>
                     <span className="text-[#EDEDEF] text-[10px]">
-                      Role: {walletSession.role === "operator_owner" ? "Hardware Owner" : walletSession.role === "judge_readonly" ? "Evaluator (read-only)" : walletSession.role === "judge_sandbox" ? "Judge (sandbox)" : "Guest Sandbox"}
+                      Role: {walletSession.role === "operator_owner" ? "Hardware Owner" : walletSession.role === "judge_readonly" ? "Evaluator (read-only)" : "Guest Sandbox"}
                     </span>
                   </div>
                 )}

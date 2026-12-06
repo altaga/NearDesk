@@ -2,7 +2,7 @@ import { Env } from "../env";
 import { clientIp, json, readJson, str } from "../http";
 import { rateLimit } from "../ratelimit";
 import { Router } from "../router";
-import { forbidJudge, forbidSandbox, requireSession } from "../session";
+import { forbidJudge, requireSession } from "../session";
 import { claimCode, pollPairing, startPairing } from "./service";
 
 export function pairingRoutes(router: Router<Env>): void {
@@ -31,7 +31,6 @@ export function pairingRoutes(router: Router<Env>): void {
   router.post("/v1/pair/claim", async (req, env) => {
     const session = await requireSession(req, env);
     forbidJudge(session);
-    forbidSandbox(session);
     await rateLimit(env, `pair-claim:${session.sub}`, 10, 600);
     const body = await readJson(req);
     return json(await claimCode(env, session, str(body, "code", { min: 8, max: 12 })));

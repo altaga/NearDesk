@@ -10,9 +10,6 @@ export interface Env {
   /** Operator sessions are HMAC-signed with this secret (shared with the desk web app). */
   DESK_AUTH_SECRET?: string;
 
-  /** Signs the /judges sandbox sessions. A different secret from the one above, and the only one the sandbox board holds. */
-  SANDBOX_AUTH_SECRET?: string;
-
   /**
    * NEAR accounts that administer the desk (comma separated): they allocate AI credit, are not bound
    * by an allocation and may open boards to evaluators. Empty means nobody. Owning a board is NOT

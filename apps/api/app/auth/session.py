@@ -103,27 +103,15 @@ def verify_session_token(token: str) -> Optional[Dict[str, Any]]:
     role = payload.get("role")
     if role not in KNOWN_ROLES:
         return None
-    # A sandbox board takes sandbox sessions only, and every other board refuses them: the two never mix.
-    if settings.SANDBOX_BOARD != (role == SANDBOX_ROLE):
-        return None
     # Evaluators are never owners, even if a mistyped mint set the flag.
     if role == JUDGE_ROLE:
         payload["is_owner"] = False
-    # The visitor owns this throwaway board and nothing else.
-    if role == SANDBOX_ROLE:
-        payload["is_owner"] = True
     return payload
 
 
 # The evaluator session the desk's /judging path mints: read-only, demo boards only.
 JUDGE_ROLE = "judge_readonly"
-# The /judges desk: a full session on the throwaway board, signed with a secret of its own.
-SANDBOX_ROLE = "judge_sandbox"
-KNOWN_ROLES = {"operator_owner", "guest_fenced", JUDGE_ROLE, SANDBOX_ROLE}
-
-
-def is_sandbox_payload(payload: Optional[Dict[str, Any]]) -> bool:
-    return bool(payload) and payload.get("role") == SANDBOX_ROLE
+KNOWN_ROLES = {"operator_owner", "guest_fenced", JUDGE_ROLE}
 
 
 def is_judge_payload(payload: Optional[Dict[str, Any]]) -> bool:

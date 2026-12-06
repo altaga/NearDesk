@@ -39,16 +39,6 @@ export function authSecret(): string {
   return secret;
 }
 
-/**
- * The secret behind /judges sessions. It is NOT the desk secret: the throwaway board holds only this one, so
- * someone with a shell there can never mint an operator session. Null means /judges is off.
- */
-export function sandboxSecret(): string | null {
-  const secret = process.env.SANDBOX_AUTH_SECRET || "";
-  if (INSECURE_SECRETS.has(secret) || secret.length < 16 || secret === process.env.DESK_AUTH_SECRET) return null;
-  return secret;
-}
-
 /** The NEAR network this desk is bound to. The client does not choose it. */
 export function deskNetwork(): "testnet" | "mainnet" {
   return process.env.NEAR_NETWORK === "mainnet" ? "mainnet" : "testnet";
@@ -93,14 +83,8 @@ export interface SessionPayload {
   exp: number;
 }
 
-export const SANDBOX_ROLE = "judge_sandbox";
-const KNOWN_ROLES = new Set(["operator_owner", "guest_fenced", "judge_readonly", SANDBOX_ROLE]);
+const KNOWN_ROLES = new Set(["operator_owner", "guest_fenced", "judge_readonly"]);
 const JUDGE_ROLE = "judge_readonly";
-
-/** The key a role is signed with: sandbox sessions use their own, everything else the desk secret. */
-function secretForRole(role: string): string | null {
-  return role === SANDBOX_ROLE ? sandboxSecret() : authSecret();
-}
 
 /**
  * Serialize the payload exactly like the Python side does.
@@ -138,8 +122,8 @@ export function issueSessionToken(params: {
     exp: now + (params.ttlSeconds ?? SESSION_TTL_SECONDS),
   };
   const body = b64e(Buffer.from(canonicalPayload(payload), "utf8"));
-  const secret = secretForRole(payload.role);
-  if (!secret) throw new Error("The secret for this session role is missing or insecure.");
+  const secret = authSecret();
+  if (!secret) throw new Error("The desk session secret is missing or insecure.");
   const sig = b64e(createHmac("sha256", secret).update(body).digest());
   return `${body}.${sig}`;
 }
@@ -150,15 +134,7 @@ export function verifySessionToken(token: string): SessionPayload | null {
   const [body, sig] = token.split(".");
   if (!body || !sig) return null;
 
-  // The role picks the key, so a sandbox token only verifies with the sandbox secret and any other role only
-  // with the desk secret. The role is read before the signature only to choose the key; it is checked after.
-  let claimedRole = "";
-  try {
-    claimedRole = String(JSON.parse(Buffer.from(body, "base64url").toString("utf8"))?.role || "");
-  } catch {
-    return null;
-  }
-  const secret = secretForRole(claimedRole);
+  const secret = authSecret();
   if (!secret) return null;
   const expected = createHmac("sha256", secret).update(body).digest();
   let provided: Buffer;
@@ -180,7 +156,6 @@ export function verifySessionToken(token: string): SessionPayload | null {
     if (Number(payload.exp) < Math.floor(Date.now() / 1000)) return null;
     if (!KNOWN_ROLES.has(String(payload.role || ""))) return null;
     if (payload.role === JUDGE_ROLE) payload.is_owner = false;
-    if (payload.role === SANDBOX_ROLE) payload.is_owner = true;
     return payload;
   } catch {
     return null;

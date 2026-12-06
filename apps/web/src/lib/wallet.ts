@@ -16,7 +16,7 @@ export interface WalletSession {
   signature: string;
   /** @deprecated Never persist. Auth lives in the HttpOnly `__Host-nd_session` cookie. */
   token?: string;
-  role: "operator_owner" | "guest_fenced" | "judge_readonly" | "judge_sandbox";
+  role: "operator_owner" | "guest_fenced" | "judge_readonly";
   fencing_mode: string;
   verified_at: number;
   connected_at: number;
@@ -237,8 +237,6 @@ export function restoreWalletSessionFromIdentity(
       ? "operator_owner"
       : identity.role === "judge_readonly"
       ? "judge_readonly"
-      : identity.role === "judge_sandbox"
-      ? "judge_sandbox"
       : "guest_fenced";
 
   const network: WalletSession["network"] =

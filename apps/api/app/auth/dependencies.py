@@ -15,7 +15,7 @@ from typing import Any, Dict, Optional
 
 from fastapi import Depends, Header, HTTPException, Request
 
-from app.auth.session import is_judge_payload, is_sandbox_payload, verify_session_token
+from app.auth.session import is_judge_payload, verify_session_token
 from app.board.pairing import pairing_manager
 from app.cloudlink import store
 from app.cloudlink.link import came_through_relay
@@ -51,11 +51,6 @@ def require_session(request: Request, authorization: Optional[str] = Header(defa
         if not came_through_relay(request):
             raise HTTPException(status_code=403, detail="Evaluator sessions only work through the desk.")
         return payload
-    if is_sandbox_payload(payload):
-        # Verified with the sandbox secret, which only this throwaway board holds; and again only through the relay.
-        if not came_through_relay(request):
-            raise HTTPException(status_code=403, detail="Sandbox sessions only work through the desk.")
-        return payload
     owner = board_owner()
     if not owner:
         raise HTTPException(status_code=403, detail="This board has no owner yet. Pair it first.")
@@ -67,7 +62,7 @@ def require_session(request: Request, authorization: Optional[str] = Header(defa
 def require_setup_session(authorization: Optional[str] = Header(default=None)) -> Dict[str, Any]:
     """Claiming the board: any real operator while nobody owns it, afterwards only its owner."""
     payload = _verified(authorization)
-    if is_judge_payload(payload) or is_sandbox_payload(payload):
+    if is_judge_payload(payload):
         raise HTTPException(status_code=403, detail="Evaluator sessions cannot set up a board.")
     owner = board_owner()
     if owner and str(payload.get("sub") or "").strip().lower() != owner:
