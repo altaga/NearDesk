@@ -55,6 +55,32 @@ The sandbox is shared by every visitor and is not reset automatically yet, so an
 - **Fleet.** Pair, list and manage several boards. RELAY UP means the board's outbound link is up, and each board shows its short agent DID.
 - **AI credit per account.** An administrator allocates it. The cloud holds the AI key and the ledger, never the board.
 
+### The desk, as a judge sees it
+
+These screenshots come from the live `/judges` desk on the sandbox board, in the order a visit goes. The first one is the point of the product: the agent proposes a command and nothing runs until the operator decides.
+
+![Nova proposes a command and the Approval Gate holds it](docs/screenshots/02-approval-gate.png)
+
+*Chat with Nova. The command `uname -a` waits behind the Approval Gate banner, and the Chain panel on the right shows addresses derived through NEAR Chain Signatures.*
+
+The fleet view shows which boards the operator can reach and whether each one's outbound link is up, with no board address involved.
+
+![Remote agent fleet with one board online through the relay](docs/screenshots/01-fleet.png)
+
+*Fleet: the sandbox board is RELAY UP through the outbound cloud path.*
+
+Telemetry and files come from the board itself, through the same relay.
+
+![Board telemetry: CPU, memory, processes and recent activity](docs/screenshots/04-board-telemetry.png)
+
+*Board: CPU, memory, running processes and the recent activity with its real cost per turn.*
+
+![Files on the board's workspace](docs/screenshots/03-machine-files.png)
+
+*Machine: the board's workspace, with terminal, browser and jobs one tab away.*
+
+The sandbox is an emulated board, so its hardware panel reflects the emulator and not a physical Jetson.
+
 ### What is real on the desk
 
 Jobs are supervised OS processes, so status, exit code and CPU come from the machine. Telemetry that cannot be read is `null`, never a plausible constant. Audit entries are marked `anchored` only when a real transaction carries the payload hash. Foreign-chain addresses come from the MPC signer's own view call for the board's account, because an address hashed from a name would lose any funds sent to it.
