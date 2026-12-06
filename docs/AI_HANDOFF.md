@@ -1,7 +1,7 @@
 # NearDesk — AI handoff (Continuity window)
 
 Snapshot for another agent. Read `AGENTS.md` first — it is the binding contract.
-Prefer this file + `docs/CONTINUITY.md` + `docs/ETHGLOBAL.md` over any older NEAR-first pitch.
+Prefer this file + `docs/CONTINUITY.md` + the main `README.md` over any older NEAR-first pitch.
 
 ## Product thesis
 
