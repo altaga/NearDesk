@@ -41,6 +41,7 @@ jobs:
           tests/test_policy.py
           tests/test_board_identity.py
           tests/test_browser_ssrf.py
+          tests/test_local_small_talk.py
 
   cloud-typecheck:
     name: Cloud Worker typecheck
