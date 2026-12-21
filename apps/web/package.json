@@ -27,7 +27,7 @@
   "devDependencies": {
     "@types/bs58": "^4.0.4",
     "@types/node": "^20.14.0",
-    "@types/react": "^19.3.3",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "autoprefixer": "^10.7.1",
     "postcss": "^8.5.33",
