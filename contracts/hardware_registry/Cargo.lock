@@ -556,9 +556,9 @@ checksum = "b8fd0822ff3a82bdccda49b787cb11530512a929bfd13fd0d9fbd510b6360200"
 
 [[package]]
 name = "near-digest"
-version = "0.1.6"
+version = "0.1.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e3618011caafd2960b69f04da2d2baf23879082e9c8a4f1a73d8d26005f13034"
+checksum = "24b9d7e35c0de8cc8113cdf2b9111bc7fa7afd3164e97391146c7ac3a81b87b2"
 dependencies = [
  "digest",
  "impl-tools",
@@ -578,9 +578,9 @@ dependencies = [
 
 [[package]]
 name = "near-global-contracts"
-version = "0.3.5"
+version = "0.3.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cc4222469943cb1d2473cfb68972dae76d51f36215f832b27631594f5c3b8387"
+checksum = "5911bd34cfe99621346cd2bc40d06e0f8c2e3777a2646a8004f8b8df66d53d0d"
 dependencies = [
  "borsh",
  "cfg_eval",
@@ -591,6 +591,7 @@ dependencies = [
  "near-digest",
  "near-sdk-core",
  "near-sdk-env",
+ "near-sys",
  "serde",
  "serde_with",
  "sha3",
@@ -598,9 +599,9 @@ dependencies = [
 
 [[package]]
 name = "near-sdk"
-version = "5.30.2"
+version = "5.33.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e44f52376b0c8bd569de3b03f9f0508570421653b80ed852cb3f53e54ecf4d90"
+checksum = "6ce76616cf37f52d0b271a154fa517234845b728e5a7c139e71d31a77712e4eb"
 dependencies = [
  "base64 0.22.1",
  "borsh",
@@ -622,9 +623,9 @@ dependencies = [
 
 [[package]]
 name = "near-sdk-core"
-version = "4.4.4"
+version = "4.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "74973dc9943d2dc9e1f0afa4f578aa4cd658d3a9c86aece3d004320c0eb95b82"
+checksum = "e43dfb16336327d1dcd497ad57dce1808ee2839c95e36949d05a0595e43c3828"
 dependencies = [
  "base64 0.22.1",
  "borsh",
@@ -643,9 +644,9 @@ dependencies = [
 
 [[package]]
 name = "near-sdk-env"
-version = "0.1.10"
+version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5fbf700a51e213fd43d65ba09be927b7215a53bfadd23c2b14e1bee85e358291"
+checksum = "7cc1440c60d469cb5c74ad20a0768fd2340f806fc49bd661974788fd63dfd668"
 dependencies = [
  "near-sys",
  "ripemd",
@@ -655,9 +656,9 @@ dependencies = [
 
 [[package]]
 name = "near-sdk-macros"
-version = "5.30.2"
+version = "5.33.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f1441a9312301198021a288919d4a71206f3abfd227db110601eefdb49485b90"
+checksum = "0946c6ee559a0378b476d5afa9264f4e287a733edfa7d2d09dcfb24e450a9a66"
 dependencies = [
  "Inflector",
  "darling 0.20.11",
@@ -665,16 +666,15 @@ dependencies = [
  "quote",
  "serde",
  "serde_json",
- "strum",
  "strum_macros",
  "syn 2.0.119",
 ]
 
 [[package]]
 name = "near-sys"
-version = "0.4.2"
+version = "0.4.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b531f78831250a0c5301621f244ee1b79786598889c7002a68853136d92a627a"
+checksum = "62bc9d35dfd2f18858065ce4c6664b01b872a4210c8e9b92e229aca9dd58b918"
 
 [[package]]
 name = "near-token"
@@ -1003,12 +1003,6 @@ name = "strsim"
 version = "0.11.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7da8b5736845d9f2fcb837ea5d9e2628564b3b043a70948a3f0b778838c5fb4f"
-
-[[package]]
-name = "strum"
-version = "0.26.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8fec0f0aef304996cf250b31b5a10dee7980c85da9d759361292b8bca5a18f06"
 
 [[package]]
 name = "strum_macros"
